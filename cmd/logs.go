@@ -17,6 +17,13 @@ var logsCmd = &cobra.Command{
 		name := args[0]
 
 		follow, _ := cmd.Flags().GetBool("follow")
+		tail, _ := cmd.Flags().GetInt("tail")
+		timestamps, _ := cmd.Flags().GetBool("timestamps")
+		logOptions := docker.LogsOptions{
+			Follow:     follow,
+			Tail:       tail,
+			Timestamps: timestamps,
+		}
 
 		// Check if it's a compose service
 		service, err := lookupConfiguredService(name)
@@ -26,16 +33,13 @@ var logsCmd = &cobra.Command{
 		if service.IsComposeService() {
 			// Handle as compose service
 			client := mustDockerClient()
-			if err := client.ComposeLogs(*service, follow); err != nil {
+			if err := client.ComposeLogs(*service, logOptions); err != nil {
 				utils.ErrorAndExit(fmt.Sprintf("Failed to get logs: %v", err))
 			}
 			return
 		}
 
 		// Handle as Docker service
-		tail, _ := cmd.Flags().GetInt("tail")
-		timestamps, _ := cmd.Flags().GetBool("timestamps")
-
 		client := mustDockerClient()
 		exists, err := client.Exists(name)
 		if err != nil {
@@ -43,12 +47,6 @@ var logsCmd = &cobra.Command{
 		}
 		if !exists {
 			utils.ErrorAndExit(fmt.Sprintf("Service '%s' not found", name))
-		}
-
-		logOptions := docker.LogsOptions{
-			Follow:     follow,
-			Tail:       tail,
-			Timestamps: timestamps,
 		}
 
 		if err := client.Logs(name, logOptions); err != nil {

@@ -149,3 +149,15 @@ func TestSaveConfigWritesPrivateFile(t *testing.T) {
 		t.Fatalf("config file mode = %04o, want 0600", perm)
 	}
 }
+
+func TestConfigDirIsAbsoluteDirOfConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	if got := configDir(filepath.Join(dir, "sda.yaml")); got != dir {
+		t.Fatalf("configDir = %q, want %q", got, dir)
+	}
+
+	got := configDir(filepath.Join("conf", "sda.yaml"))
+	if !filepath.IsAbs(got) || filepath.Base(got) != "conf" {
+		t.Fatalf("configDir of relative file = %q, want absolute path ending in conf", got)
+	}
+}

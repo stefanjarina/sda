@@ -10,19 +10,21 @@ import (
 
 // resolveComposePath resolves the compose file path
 // - If path is absolute, use as-is
-// - If path is relative, resolve relative to config directory (~/.config/sda)
+// - If path is relative, resolve it against configDir (falls back to ~/.config/sda)
 // - If path is a directory, search for docker-compose.yaml or docker-compose.yml
 // - If path is a file, use directly
-func resolveComposePath(service config.Service) (string, error) {
+func resolveComposePath(service config.Service, configDir string) (string, error) {
 	composePath := service.Compose
 
 	// Expand path relative to config directory if not absolute
 	if !filepath.IsAbs(composePath) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("failed to get user home directory: %w", err)
+		if configDir == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", fmt.Errorf("failed to get user home directory: %w", err)
+			}
+			configDir = filepath.Join(home, ".config", "sda")
 		}
-		configDir := filepath.Join(home, ".config", "sda")
 		composePath = filepath.Join(configDir, composePath)
 	}
 
@@ -68,7 +70,7 @@ func (d *Api) composeArgs(service config.Service) ([]string, error) {
 		return nil, fmt.Errorf("no compose file specified for service %s", service.Name)
 	}
 
-	composePath, err := resolveComposePath(service)
+	composePath, err := resolveComposePath(service, d.cfg.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -76,22 +78,37 @@ func (d *Api) composeArgs(service config.Service) ([]string, error) {
 	return []string{"compose", "-f", composePath, "-p", service.Name}, nil
 }
 
-// ComposeUp starts a compose project
-func (d *Api) ComposeUp(service config.Service, build bool, recreate bool) error {
+// ComposeUpOptions controls `docker compose up`.
+type ComposeUpOptions struct {
+	Build    bool
+	Recreate bool
+	// NoStart creates the stack's containers without starting them
+	// (`docker compose create` instead of `up --detach`).
+	NoStart bool
+}
+
+// ComposeUp creates and (unless opts.NoStart) starts a compose project
+func (d *Api) ComposeUp(service config.Service, opts ComposeUpOptions) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
 	}
 
-	args = append(args, "up", "--detach", "--remove-orphans")
-	if build {
+	return d.run(append(args, composeUpArgs(opts)...)...)
+}
+
+func composeUpArgs(opts ComposeUpOptions) []string {
+	args := []string{"up", "--detach", "--remove-orphans"}
+	if opts.NoStart {
+		args = []string{"create", "--remove-orphans"}
+	}
+	if opts.Build {
 		args = append(args, "--build")
 	}
-	if recreate {
+	if opts.Recreate {
 		args = append(args, "--force-recreate")
 	}
-
-	return d.run(args...)
+	return args
 }
 
 // ComposeStart starts a compose project (similar to docker compose start)
@@ -130,16 +147,22 @@ func (d *Api) ComposeDown(service config.Service, removeVolumes bool) error {
 }
 
 // ComposeLogs shows logs from a compose project
-func (d *Api) ComposeLogs(service config.Service, follow bool) error {
+func (d *Api) ComposeLogs(service config.Service, opts LogsOptions) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
 	}
 
-	args = append(args, "logs")
-	if follow {
+	return d.run(append(args, composeLogsArgs(opts)...)...)
+}
+
+func composeLogsArgs(opts LogsOptions) []string {
+	args := []string{"logs", "--tail", fmt.Sprintf("%d", opts.Tail)}
+	if opts.Follow {
 		args = append(args, "--follow")
 	}
-
-	return d.run(args...)
+	if opts.Timestamps {
+		args = append(args, "--timestamps")
+	}
+	return args
 }
