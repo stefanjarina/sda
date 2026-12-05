@@ -177,3 +177,9 @@ func composeLogsArgs(opts LogsOptions) []string {
 	}
 	return args
 }
+
+// ResolveComposePath resolves and validates a compose service's file the same
+// way compose commands do (used by `sda config validate`).
+func ResolveComposePath(service config.Service, configDir string) (string, error) {
+	return resolveComposePath(service, configDir)
+}

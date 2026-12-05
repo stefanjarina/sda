@@ -218,3 +218,9 @@ func isAddrInUse(err error) bool {
 	// ports in a reserved (excluded) range that docker cannot bind either.
 	return errno == syscall.EADDRINUSE || errno == 10048 || errno == 10013
 }
+
+// PortsOverlap reports whether two port mappings would claim the same host
+// port: equal port numbers on overlapping bind addresses.
+func PortsOverlap(a, b config.PortMapping) bool {
+	return a.Host == b.Host && ipsOverlap(a.HostIP, b.HostIP)
+}

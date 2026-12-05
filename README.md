@@ -86,6 +86,17 @@ sda show mssql
 # Show service info in json
 sda show mssql --json
 
+# Config file: show its path, edit it, check it for errors
+sda config path
+sda config edit
+sda config validate
+# After upgrading sda: see what changed in the built-in defaults, then add new
+# default services (your own services and edits are kept, a .bak is written)
+sda config diff
+sda config reset
+# Restore one service to its built-in definition
+sda config reset postgres
+
 # Connect to a service (if supported)
 sda connect mssql
 # Connect to a service with custom password
