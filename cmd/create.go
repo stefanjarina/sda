@@ -43,16 +43,8 @@ var createCmd = &cobra.Command{
 
 			// If recreate is requested, we need to bring down the existing stack first
 			if recreate {
-				if !yes {
-					confirmMsg := fmt.Sprintf("Recreate service '%s'? ", serviceName)
-					if removeVolumes {
-						confirmMsg += "This will remove all data. "
-					}
-					confirmMsg += "(Y/n): "
-
-					if !utils.Confirm(confirmMsg) {
-						utils.Cancelled()
-					}
+				if !yes && !utils.Confirm(createConfirmMessage(serviceName, true, removeVolumes)) {
+					utils.Cancelled()
 				}
 
 				// Bring down the existing compose stack
@@ -116,50 +108,9 @@ var createCmd = &cobra.Command{
 			utils.ErrorAndExit(fmt.Sprintf("Failed to check if service '%s' exists: %v", serviceName, err))
 		}
 
-		if serviceExists {
-			if recreate {
-				if removeVolumes {
-					utils.Progress("Recreating service '%s' and removing volumes...\n", serviceName)
-				} else {
-					utils.Progress("Recreating service '%s' (volumes will be preserved)...\n", serviceName)
-				}
-
-				if !yes {
-					confirmMsg := fmt.Sprintf("Recreate service '%s'? ", serviceName)
-					if removeVolumes {
-						confirmMsg += "This will remove all data. "
-					}
-					confirmMsg += "(Y/n): "
-
-					if !utils.Confirm(confirmMsg) {
-						utils.Cancelled()
-					}
-				}
-
-				utils.Progress("Removing existing service '%s'...\n", serviceName)
-				err := cli.Remove(serviceName, removeVolumes)
-				if err != nil {
-					utils.ErrorAndExit(fmt.Sprintf("Failed to remove existing service: %v", err))
-				}
-
-				if removeVolumes {
-					service := config.CONFIG.GetServiceByName(serviceName)
-					volumes, err := cli.GetNamedVolumesForService(service)
-					if err != nil {
-						utils.ErrorAndExit(fmt.Sprintf("Failed to resolve volumes: %v", err))
-					}
-					if len(volumes) > 0 {
-						utils.Progress("Removing volumes: %s...\n", strings.Join(volumes, ", "))
-						if err := cli.RemoveVolumes(volumes); err != nil {
-							if !utils.JSONMode() {
-								utils.Error(fmt.Sprintf("Failed to remove volumes: %v", err))
-							}
-						}
-					}
-				}
-			} else {
-				utils.ErrorAndExit(fmt.Sprintf("Service '%s' already exists. Use --recreate to remove and recreate.", serviceName))
-			}
+		recreating := serviceExists && recreate
+		if serviceExists && !recreate {
+			utils.ErrorAndExit(fmt.Sprintf("Service '%s' already exists. Use --recreate to remove and recreate.", serviceName))
 		}
 
 		// service is already declared earlier in this function
@@ -235,11 +186,17 @@ var createCmd = &cobra.Command{
 			utils.Progress("Creating '%s'\n", service.OutputName)
 		}
 
-		if !yes {
-			answer := utils.Confirm("Proceed? (Y/n): ")
-			if !answer {
-				utils.Cancelled()
+		if recreating {
+			if removeVolumes {
+				utils.Progress("Recreating service '%s' and removing volumes...\n", serviceName)
+			} else {
+				utils.Progress("Recreating service '%s' (volumes will be preserved)...\n", serviceName)
 			}
+		}
+
+		// Single confirmation, asked before anything destructive happens.
+		if !yes && !utils.Confirm(createConfirmMessage(serviceName, recreating, removeVolumes)) {
+			utils.Cancelled()
 		}
 
 		if !cli.CheckNetwork(network) {
@@ -251,6 +208,30 @@ var createCmd = &cobra.Command{
 			}
 			if err := cli.CreateNetwork(network); err != nil {
 				utils.ErrorAndExit(fmt.Sprintf("Failed to create network '%s': %v", network, err))
+			}
+		}
+
+		// Remove the existing container only once every prompt has been answered,
+		// so declining any of them leaves the original service untouched.
+		if recreating {
+			utils.Progress("Removing existing service '%s'...\n", serviceName)
+			if err := cli.Remove(serviceName, removeVolumes); err != nil {
+				utils.ErrorAndExit(fmt.Sprintf("Failed to remove existing service: %v", err))
+			}
+
+			if removeVolumes {
+				volumes, err := cli.GetNamedVolumesForService(service)
+				if err != nil {
+					utils.ErrorAndExit(fmt.Sprintf("Failed to resolve volumes: %v", err))
+				}
+				if len(volumes) > 0 {
+					utils.Progress("Removing volumes: %s...\n", strings.Join(volumes, ", "))
+					if err := cli.RemoveVolumes(volumes); err != nil {
+						if !utils.JSONMode() {
+							utils.Error(fmt.Sprintf("Failed to remove volumes: %v", err))
+						}
+					}
+				}
 			}
 		}
 
@@ -270,6 +251,20 @@ var createCmd = &cobra.Command{
 
 		utils.Result(fmt.Sprintf("Started service '%s'", service.OutputName))
 	},
+}
+
+// createConfirmMessage builds the single confirmation prompt shown by create.
+// When recreating, it names the destructive action so one answer covers both
+// removing the existing service and creating the new one.
+func createConfirmMessage(serviceName string, recreating, removeVolumes bool) string {
+	if !recreating {
+		return "Proceed? (Y/n): "
+	}
+	msg := fmt.Sprintf("Recreate service '%s'? ", serviceName)
+	if removeVolumes {
+		msg += "This will remove all data. "
+	}
+	return msg + "(Y/n): "
 }
 
 func init() {
