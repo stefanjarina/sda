@@ -181,7 +181,9 @@ map of the code.
 * **Generate Docs:** `go run bin/gendocs/main.go [-output docs]`
 
 When smoke-testing against a real Docker, use a temp `--config <dir>/sda.yaml` with a non-default
-`prefix` / `defaultNetwork`, and clean up the containers, volumes and network afterwards.
+`prefix` / `defaultNetwork`, and clean up the containers, volumes and network afterwards. Let sda
+write that file (run `sda --config <dir>/sda.yaml ls -a` once, then edit it): the catalog is
+materialized only when neither the global `sda.yaml` nor `catalog.lock.json` exists.
 
 ## Configuration
 
@@ -308,7 +310,7 @@ st, err := e.StackOf(p.Name)
 
 1. Create `internal/catalog/services/<name>/` with `compose.yaml` (header comment first) and
    `sda.yaml` (`name`, `description`, `category`; `primary` only for multi-member stacks)
-2. Follow `spec/04-catalog.md`: `${SDA_VERSION:-<tag>}` images, `${SDA_PASSWORD:-Start123++}`,
+2. Conventions: `${SDA_VERSION:-<tag>}` images, `${SDA_PASSWORD:-Start123++}`,
    `"${SDA_PORT_<N>:-<host>}:<N>"` ports (`SDA_PORT_<MEMBER>_<N>` in stacks), named volumes,
    healthchecks on entry members, no `container_name` / `restart` / `build`
 3. Upstream stacks (like `supabase`): keep upstream files byte-identical where possible and list
@@ -318,27 +320,6 @@ st, err := e.StackOf(p.Name)
    (`docker compose config` with sda's override), then smoke-test `sda up <name>` against Docker
 5. Catalog files are embedded as-is and must stay LF (`.gitattributes` forces it; check files
    copied from elsewhere for CRLF)
-
-## Important Implementation Details
-
-Behaviour lives in `spec/`; these are the traps in the code:
-
-* **Variable priority** (`Engine.variables`): built-ins < `SDA_*` from the environment <
-  `override.env` < flags. They reach compose as process environment, which Compose ranks above
-  the service's `.env`; `{{env "X"}}` resolves the same way (`Project.Lookup`).
-* **Generated override** (`GenerateOverride`): written to the user cache dir
-  (`<cache>/sda/<project>/sda.compose.yaml`) before every compose call; it is the only place the
-  shared network appears. Compose argv is built only by `Project.Args()`.
-* **Status** comes from one `docker ps` grouped by the `com.docker.compose.project` label, not
-  from `docker compose ls`; one-off containers are ignored.
-* **Ports**: published-port variables are discovered from `config --no-interpolate`
-  (`${VAR:-default}`), so a literal port works but cannot be remapped.
-* **Manifest hashes** normalize line endings; the embedded bytes are written as-is.
-* **First run** (`config.Initialize`) materializes the catalog only when neither the global
-  `sda.yaml` nor the manifest exists; `config *` commands never trigger it (their
-  `PersistentPreRunE` only resolves the path). Writing a custom `sda.yaml` first therefore skips
-  materialization: for a smoke test, run `sda --config <dir>/sda.yaml ls -a` once, then edit
-  `prefix` / `defaultNetwork`.
 
 ## Versioning and Releases
 
