@@ -134,8 +134,8 @@ map of the code.
 
 ### Build Tools (`bin/`, not shipped)
 
-* `gendocs/main.go` - markdown + man pages from the Cobra tree into `docs/` (gitignored,
-  `-output`); stale pages are removed first
+* `gendocs/main.go` - markdown + man pages from the Cobra tree into `docs/` (committed:
+  run `task docs` after changing a command or flag; `-output`); stale pages are removed first
 * `increment_version/main.go` - creates the next semver git tag (patch by default)
 
 ### Testing

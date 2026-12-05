@@ -1,0 +1,52 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-config-diff - Compare the service folders with the catalog of this sda
+
+
+.SH SYNOPSIS
+\fBsda config diff [service...] [flags]\fP
+
+
+.SH DESCRIPTION
+List every service that is not identical to this sda's catalog, with the
+files that differ:
+
+.PP
+outdated   untouched by you; the catalog has a newer version (sda config reset upgrades it)
+  modified   you edited shipped files
+  conflict   you edited shipped files and the catalog changed them too
+  new        in the catalog, never installed (sda up )
+  removed    installed once, then deleted by you
+  custom     your own service
+  retired    no longer in the catalog
+
+.PP
+Local files (override.env, compose.override.yaml) never appear.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Also list services that are current
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for diff
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-config(1)\fP

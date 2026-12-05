@@ -1,0 +1,40 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-config - Inspect, edit, validate and upgrade the configuration
+
+
+.SH SYNOPSIS
+\fBsda config [flags]\fP
+
+
+.SH DESCRIPTION
+Inspect, edit, validate and upgrade the configuration: the global sda.yaml and
+the service folders in services/.
+
+.PP
+Unlike other commands, these do not load the configuration first, so they
+still work when it is broken.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for config
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP, \fBsda-config-diff(1)\fP, \fBsda-config-edit(1)\fP, \fBsda-config-path(1)\fP, \fBsda-config-reset(1)\fP, \fBsda-config-validate(1)\fP

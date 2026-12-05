@@ -1,0 +1,46 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-exec - Run a command inside a running service container
+
+
+.SH SYNOPSIS
+\fBsda exec  [member] --  [flags]\fP
+
+
+.SH DESCRIPTION
+Run an ad-hoc command inside a running member of a service (default: its
+primary member). Put the command after '--' so its flags are not read as sda
+flags. A TTY is allocated only when stdin and stdout are terminals, so input
+can be piped in. sda exits with the command's exit code.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for exec
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH EXAMPLE
+.EX
+  sda exec postgres -- psql -U postgres -c '\\l'
+  sda exec redis -- redis-cli ping
+  sda exec supabase db -- psql -U postgres < dump.sql
+.EE
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

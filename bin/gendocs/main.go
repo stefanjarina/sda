@@ -17,6 +17,10 @@ func main() {
 
 	// Get root command from main application
 	rootCmd := cmd.GetRootCommand()
+	// docs/ is committed: no "Auto generated ... on <date>" footer, so
+	// regenerating unchanged commands changes no file. (Man page headers keep
+	// the month; set SOURCE_DATE_EPOCH to pin it.)
+	rootCmd.DisableAutoGenTag = true
 
 	// Create docs directory
 	if err := os.MkdirAll(*outputDir, 0755); err != nil {

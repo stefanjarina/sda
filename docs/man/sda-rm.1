@@ -1,0 +1,58 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-rm - Remove a service's containers (and volumes with --volumes)
+
+
+.SH SYNOPSIS
+\fBsda rm [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Remove the containers and the private network of a service (docker compose
+down). The service folder and its override.env stay, so 'sda up' recreates it
+with the same settings. --volumes also deletes its data. Port forwards of the
+service are removed.
+
+.PP
+A project whose service folder was deleted ("(folder removed)" in sda ls) is
+removed by name.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Remove every created service
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for rm
+
+.PP
+\fB--running\fP[=false]
+	Remove every running service
+
+.PP
+\fB--stopped\fP[=false]
+	Remove every stopped service
+
+.PP
+\fB--volumes\fP[=false]
+	Also remove the service's volumes (its data)
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

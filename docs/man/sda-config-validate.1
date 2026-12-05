@@ -1,0 +1,46 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-config-validate - Check the configuration for errors
+
+
+.SH SYNOPSIS
+\fBsda config validate [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Check the global sda.yaml and every service folder (or only the given one),
+collecting every problem: YAML syntax, unknown keys, invalid values, folder
+names, 'docker compose config' failures, members referenced by sda.yaml,
+templates, and the shared network declared by a compose file.
+
+.PP
+Warnings: internal members publishing ports, build: sections, host ports used
+by several services, entry member names shared by several services, projects
+whose folder was deleted, and folders in services/ that are not services.
+
+.PP
+Exits 1 when there are errors; warnings alone exit 0.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for validate
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-config(1)\fP

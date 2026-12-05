@@ -1,0 +1,41 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-show - Show the details of a service
+
+
+.SH SYNOPSIS
+\fBsda show  [flags]\fP
+
+
+.SH DESCRIPTION
+Show a service: description, project, state, folder, local files, its members
+(containers, health, image, ports) and its endpoints. A catalog service that is
+not installed is described from the catalog.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for show
+
+.PP
+\fB-p\fP, \fB--password\fP=""
+	Password to render the endpoints with
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

@@ -1,0 +1,81 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-ls - List services (default: running)
+
+
+.SH SYNOPSIS
+\fBsda ls [flags]\fP
+
+
+.SH DESCRIPTION
+List services. By default only running (and partially running) ones.
+
+.PP
+-a  every installed service (a folder in services/), with its state; works
+      without Docker (state unknown). Ends with a summary when the catalog has
+      new services or upgrades.
+  --catalog  everything this sda ships, installed or not (--new, --not-installed).
+
+.PP
+A project whose service folder was deleted is shown as "(folder removed)";
+remove it with 'sda rm \&'.
+
+
+.SH OPTIONS
+\fB-a\fP, \fB--available\fP[=false]
+	List every installed service
+
+.PP
+\fB--catalog\fP[=false]
+	List every service shipped with sda and whether it is installed
+
+.PP
+\fB-c\fP, \fB--created\fP[=false]
+	List every created service
+
+.PP
+\fB-f\fP, \fB--format\fP="table"
+	Output format: table, json
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for ls
+
+.PP
+\fB--new\fP[=false]
+	With --catalog: only services never installed
+
+.PP
+\fB--no-color\fP[=false]
+	Disable color output
+
+.PP
+\fB--not-installed\fP[=false]
+	With --catalog: only services that are not installed (new and removed)
+
+.PP
+\fB-r\fP, \fB--running\fP[=false]
+	List running services (default)
+
+.PP
+\fB-s\fP, \fB--stopped\fP[=false]
+	List stopped services
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

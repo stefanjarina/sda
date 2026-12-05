@@ -1,0 +1,47 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-url - Print a service's connection string / URL
+
+
+.SH SYNOPSIS
+\fBsda url  [endpoint] [flags]\fP
+
+
+.SH DESCRIPTION
+Print the rendered URL of an endpoint (default: the first one) and nothing
+else, for use in scripts:
+
+.PP
+export DATABASE_URL=$(sda url postgres)
+
+.PP
+Ports are those the running service actually publishes. For a service that is
+not running, the configured ports are used (with a note on stderr).
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for url
+
+.PP
+\fB-p\fP, \fB--password\fP=""
+	Password to render with (default: the service's SDA_PASSWORD)
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP
