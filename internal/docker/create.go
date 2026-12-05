@@ -7,6 +7,8 @@ import (
 	"github.com/stefanjarina/sda/internal/utils"
 )
 
+// Create creates the container for service. password is the resolved
+// password (see config.Service.ResolvePassword) substituted for {{.PASSWORD}}.
 func (d *Api) Create(service *config.Service, network, password string) error {
 	if service == nil {
 		return fmt.Errorf("service is required")
@@ -38,7 +40,8 @@ func (d *Api) Create(service *config.Service, network, password string) error {
 }
 
 // buildCreateArgs builds the argv for `docker create`, translating the
-// service's config into the equivalent CLI flags.
+// service's config into the equivalent CLI flags. password is the resolved
+// password substituted for {{.PASSWORD}} in env vars and custom app commands.
 func buildCreateArgs(service *config.Service, containerName, network, password string) ([]string, error) {
 	args := []string{"create", "--name", containerName}
 
@@ -47,7 +50,7 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 	}
 
 	for _, envVar := range service.Docker.EnvVars {
-		env, err := replacePassword(envVar, service, password)
+		env, err := replacePassword(envVar, password)
 		if err != nil {
 			return nil, err
 		}
@@ -74,8 +77,16 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 
 	args = append(args, fmt.Sprintf("%s:%s", service.Docker.ImageName, service.Version))
 
+	// Split before rendering so a password containing spaces or quotes stays
+	// a single argv token.
 	for _, cmd := range service.Docker.CustomAppCommands {
-		args = append(args, splitArgs(cmd)...)
+		for _, tok := range splitArgs(cmd) {
+			rendered, err := replacePassword(tok, password)
+			if err != nil {
+				return nil, err
+			}
+			args = append(args, rendered)
+		}
 	}
 
 	return args, nil

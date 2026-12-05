@@ -166,3 +166,44 @@ func TestBuildCreateArgs_QuotedAdditionalArgs(t *testing.T) {
 		t.Errorf("buildCreateArgs() =\n  %#v\nwant\n  %#v", got, want)
 	}
 }
+
+func TestBuildCreateArgs_CustomAppCommandsRenderPassword(t *testing.T) {
+	service := &config.Service{
+		Name:        "surrealdb",
+		HasPassword: true,
+		Docker: config.Docker{
+			ImageName:         "surrealdb/surrealdb",
+			CustomAppCommands: []string{"start", "--auth", "--user", "root", "--pass", "{{.PASSWORD}}", "memory"},
+		},
+	}
+	service.Version = "latest"
+
+	got, err := buildCreateArgs(service, "sda-surrealdb", "", "pass with space")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []string{
+		"create", "--name", "sda-surrealdb",
+		"surrealdb/surrealdb:latest",
+		"start", "--auth", "--user", "root", "--pass", "pass with space", "memory",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("buildCreateArgs() =\n  %#v\nwant\n  %#v", got, want)
+	}
+}
+
+func TestBuildCreateArgs_CustomAppCommandsBadTemplate(t *testing.T) {
+	service := &config.Service{
+		Name: "foo",
+		Docker: config.Docker{
+			ImageName:         "foo",
+			CustomAppCommands: []string{"--x {{.NOPE}}"},
+		},
+	}
+	service.Version = "latest"
+
+	if _, err := buildCreateArgs(service, "sda-foo", "", "pw"); err == nil {
+		t.Fatal("expected error for unknown template key")
+	}
+}

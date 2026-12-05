@@ -92,19 +92,15 @@ func replacePlaceholder(text string, obj any) (string, error) {
 	return buf.String(), nil
 }
 
-func replacePassword(text string, service *config.Service, defaultPassword string) (string, error) {
-	var password string
-	if service.CustomPassword != "" {
-		password = service.CustomPassword
-	} else {
-		password = defaultPassword
-	}
-
+// replacePassword renders {{.PASSWORD}} in text with an already-resolved
+// password (see config.Service.ResolvePassword).
+func replacePassword(text, password string) (string, error) {
 	return replacePlaceholder(text, map[string]string{"PASSWORD": password})
 }
 
-// ValidateServiceTemplates checks env vars, volume sources, and the CLI
-// connect command for parse errors and missing template keys.
+// ValidateServiceTemplates checks env vars, volume sources, custom app
+// commands, and the CLI connect command for parse errors and missing
+// template keys.
 func ValidateServiceTemplates(service *config.Service) error {
 	if service == nil {
 		return nil
@@ -126,6 +122,14 @@ func ValidateServiceTemplates(service *config.Service) error {
 		}
 		if _, err := replacePlaceholder(v.Source, nameKeys); err != nil {
 			return fmt.Errorf("service %q: volumes[%d].source: %w", service.Name, i, err)
+		}
+	}
+	for i, c := range service.Docker.CustomAppCommands {
+		if c == "" {
+			continue
+		}
+		if _, err := replacePlaceholder(c, passwordKeys); err != nil {
+			return fmt.Errorf("service %q: customAppCommands[%d]: %w", service.Name, i, err)
 		}
 	}
 	if service.CliConnectCommand != "" {

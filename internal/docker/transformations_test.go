@@ -304,34 +304,33 @@ func TestValidateServiceTemplates_OK(t *testing.T) {
 	}
 }
 
-func TestReplacePassword_WithCustomPassword(t *testing.T) {
-	service := &config.Service{
-		Name:           "postgres",
-		CustomPassword: "custom-password",
-	}
-
-	result, err := replacePassword("password={{.PASSWORD}}", service, "default-password")
+func TestReplacePassword(t *testing.T) {
+	result, err := replacePassword("password={{.PASSWORD}}", "resolved")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	if result != "password=custom-password" {
-		t.Errorf("Expected custom password, got '%s'", result)
+	if result != "password=resolved" {
+		t.Errorf("replacePassword() = %q, want %q", result, "password=resolved")
 	}
 }
 
-func TestReplacePassword_WithDefaultPassword(t *testing.T) {
-	service := &config.Service{
-		Name:           "postgres",
-		CustomPassword: "",
+func TestValidateServiceTemplates_CustomAppCommandsCannotUseName(t *testing.T) {
+	svc := &config.Service{
+		Name:   "surrealdb",
+		Docker: config.Docker{CustomAppCommands: []string{"start", "--pass", "{{.NAME}}"}},
 	}
-
-	result, err := replacePassword("password={{.PASSWORD}}", service, "default-password")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	err := ValidateServiceTemplates(svc)
+	if err == nil || !strings.Contains(err.Error(), "customAppCommands[2]") {
+		t.Fatalf("expected customAppCommands[2] error, got %v", err)
 	}
+}
 
-	if result != "password=default-password" {
-		t.Errorf("Expected default password, got '%s'", result)
+func TestValidateServiceTemplates_CustomAppCommandsPassword(t *testing.T) {
+	svc := &config.Service{
+		Name:   "surrealdb",
+		Docker: config.Docker{CustomAppCommands: []string{"start", "--pass", "{{.PASSWORD}}", "memory"}},
+	}
+	if err := ValidateServiceTemplates(svc); err != nil {
+		t.Fatal(err)
 	}
 }
