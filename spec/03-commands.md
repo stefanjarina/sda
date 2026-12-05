@@ -95,7 +95,8 @@ Steps:
 4. Write flag values to `override.env` (only the keys given; others untouched).
 5. Ensure the shared network.
 6. `--pull` → `docker compose pull`.
-7. `--recreate --volumes` on an existing stack → confirm, then
+7. `--recreate --volumes` on an existing stack → confirm
+   (`Recreate service 'postgres' and delete its volumes (sda-postgres_data)? (Y/n): `), then
    `docker compose down --volumes --remove-orphans`.
 8. Unless `--no-start`: resolve the model, run the port check / strategy (may update
    `override.env` and re-resolve). The check ignores this stack's own containers, so a running
@@ -110,9 +111,12 @@ Text output, by outcome:
 ```text
 Service 'postgres' created and started
 Service 'postgres' started
+Service 'postgres' started (recreated: postgres)      # was stopped/partial and changed
 Service 'postgres' updated (recreated: postgres)
 Service 'postgres' is up to date
 Service 'postgres' created (not started)
+Service 'postgres' updated, not started (recreated: postgres)   # --no-start on an existing stack
+Service 'postgres' is up to date (not started)
 ```
 
 followed by the endpoints:
@@ -123,7 +127,9 @@ followed by the endpoints:
 
 "Recreated" members are found by comparing container IDs from the status query before and
 after. JSON:
-`{"name", "created": bool, "started": bool, "recreated": [member], "ports": [{member, host, container, remapped}], "endpoints": [{name, url}]}`.
+`{"name", "installed": bool, "created": bool, "started": bool, "recreated": [member], "ports": [{member, host, container, remapped}], "endpoints": [{name, url}], "warnings"?: [string]}`
+(`installed`: this run installed it from the catalog; `warnings`: e.g. the unused `--version`,
+also printed on stderr in text mode).
 
 - Single service only; bulk flags are not supported (use `start --all`).
 - Persisted flags mean a later `up --recreate` without flags reuses the earlier choices. To drop
@@ -152,7 +158,16 @@ sda rm      [service] | --all | --running | --stopped  [--volumes] [-y]
 | `rm` | `down --remove-orphans [--volumes]` | Confirms unless `-y`, naming volumes when `--volumes`. Then removes the stack's forwards. Keeps the service folder and `override.env`. |
 
 A single named service that is already in the target state is a no-op success with a message
-(`Service 'postgres' is already running`), as in v1.
+(`Service 'postgres' is already running`), as in v1. Success messages: `Service 'postgres'
+started` / `stopped` / `restarted` / `removed`. `start`, `stop` and `restart` of a stack that
+does not exist fail with `Service 'postgres' is not created (sda up postgres)`; `rm` of one is a
+no-op success: `Service 'postgres' is not created; nothing to remove`.
+
+`rm` prompts `Remove service 'postgres'? (Y/n): `, or with `--volumes`
+`Remove service 'postgres' and its volumes (sda-postgres_data)? (Y/n): `. Bulk mode (all four
+commands and `update`) confirms once, as v1 did: `Stop all running services (postgres, redis)?
+(Y/n): `, then prints one `Service 'x' stopped` line per service; with nothing selected it prints
+`No services to stop`.
 
 ## update
 
@@ -166,7 +181,8 @@ sda update [service] | --all | --running
    members whose image or config changed). Stopped/created → `docker compose create` so the stack
    stays stopped. Not created → error.
 3. Report which members were recreated, by comparing container IDs from the status query before
-   and after.
+   and after: `Service 'postgres' updated (recreated: postgres)` or `Service 'postgres' is up to
+   date`. JSON: `{"name", "recreated": [member]}`.
 
 The v1 image-ID diffing in `internal/docker/create.go` is removed; Compose does this natively.
 
@@ -258,7 +274,11 @@ For an installed service, text output: display name, description, project name, 
 (`override.env` keys with `SDA_PASSWORD` masked as `****`, `compose.override.yaml` yes/no), a
 member table (member, container, state, health, image, ports, entry/internal), and all endpoints
 rendered. `-p` renders templates with another password (v1). JSON returns the same data with
-the password unmasked only in endpoints.
+the password unmasked only in endpoints:
+`{"name", "displayName", "description", "category", "installed", "project", "state", "folder",
+"overrideEnv"?: {KEY: value}, "composeOverride": bool, "members": [{member, container, state,
+health, image, ports, role}], "endpoints": [{name, url}], "warnings"?: [string]}`, where `role`
+is `entry`, `internal` or `entry, primary` / `internal, primary`.
 
 ## connect
 
@@ -365,7 +385,7 @@ containers named `<prefix>-forward-*` (forwards of another prefix are not ours).
 fields.
 
 `sda forward rm`: removes matching forwards (`docker rm -f`). Filters narrow by service, member,
-port; `--all` removes every forward. No match → message, exit 0. `stop` and `rm` of a stack
+port; `--all` removes every forward. No match → `No matching forwards.`, exit 0. `stop` and `rm` of a stack
 call this for the stack.
 
 `ls` and `rm` as service names are reserved (see [01](01-configuration.md#service-names)).
@@ -457,7 +477,7 @@ Lists every service whose [state](01-configuration.md#per-service-state) is not 
 file-level detail:
 
 ```text
-outdated   redis         compose.yaml
+outdated   redis         compose.yaml (changed in catalog)
 modified   postgres      compose.yaml (changed)
 conflict   supabase      compose.yaml (changed by you and in catalog), volumes/db/init.sql (new in catalog)
 new        qdrant
@@ -467,8 +487,10 @@ retired    oldthing
 ```
 
 `--all` also lists `current` services. JSON: array of `{name, state, files: [{path, change}]}`
-with `change` one of `changed`, `deleted`, `added-in-catalog`, `removed-in-catalog`, `extra`.
-Local files never appear.
+with `change` one of `changed`, `deleted`, `extra`, `added-in-catalog`, `removed-in-catalog`,
+`changed-in-catalog` (the `outdated` case: only the catalog changed it) and `changed-by-both`
+(the `conflict` case). The text form annotates every file the same way, so the `outdated` line
+above reads `compose.yaml (changed in catalog)`. Local files never appear.
 
 ### config reset
 

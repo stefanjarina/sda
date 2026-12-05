@@ -14,19 +14,19 @@ internal/
     services/<name>/...
   config/                    # global sda.yaml, service discovery, service sda.yaml
     global.go                # Global{Prefix, Network, Password, PortConflict}
-    service.go               # Service{Name, Dir, Meta, ComposeFile, OverrideFile, LocalOverrideEnv}
+    service.go               # Service{Name, Dir, Meta, ComposeFile, OverrideFile, ...}, Discover(configDir)
     meta.go                  # Meta{Name, Description, Category, Primary, Entry, Connect, Endpoints}
-    discover.go              # Discover(configDir) []Service
+    names.go                 # service name / prefix / network name rules
+    decode.go                # strict YAML + mapstructure decoding (unknown keys)
     dotenv.go                # read/update override.env, preserving comments and order
     manifest.go              # catalog.lock.json, per-service State(), materialize, backup
   compose/                   # was internal/docker
     api.go runner.go exec.go dockertest/   # kept: Runner seam, capture/run/runInteractive, daemon-down mapping
     project.go               # composeArgs(), generated override, resolved environment
     model.go                 # config --format json (+ --no-interpolate) parsing
-    status.go                # docker ps grouping, stack state, compose ps parsing (NDJSON + array)
-    lifecycle.go             # Up, Create, Start, Stop, Restart, Down, Pull, Logs, Exec
+    status.go                # docker ps grouping, stack state, compose ps parsing (NDJSON + array), volumes
+    lifecycle.go             # Up, Start, Stop, Restart, Down, Pull, Logs, Exec, EnsureNetwork (was network.go)
     ports.go                 # CheckPortConflicts (kept), port variables, strategies
-    network.go               # kept
     forward.go               # forward run/ls/rm
     templates.go             # was connection.go
     shellwords.go            # kept
@@ -51,7 +51,10 @@ as a whole.
 | `config_reset.go` `mergeDefaults()` YAML-node surgery, `config_diff.go` `diffFields()` | Folder/file-based diff and reset |
 | `config.CONFIG` package global | Pass `*config.Global` / services explicitly (already the direction in v1 `Api.cfg`) |
 | `create`, `list`, `remove` commands; `create --build`, `create --volume`, `update --network/--password`, `list --compose` | See [03](03-commands.md#removed-commands-and-flags) |
-| `go.yaml.in/yaml/v3` dependency | Only if nothing else needs node-level YAML after `mergeDefaults` is gone; viper still pulls it in indirectly |
+| `test/helpers.go`, `test/fixtures/*_config.yaml` | v1 config fixtures (`test/fixtures/compose/` stays) |
+
+`go.yaml.in/yaml/v3` stays a direct dependency: config decoding, compose member discovery and the
+catalog convention tests use it.
 
 ## Phases
 

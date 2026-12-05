@@ -234,9 +234,10 @@ Port data comes from:
 
 - **`up`**: the resolved model after port resolution (the ports it is about to publish).
 - **`show`, `url`, `connect --web`**: `docker compose ... ps --all --format json` (`Publishers`
-  of each container), so the actual bindings are used. A stack that is not created yet falls back
-  to the resolved model and says so (`url` prints a stderr note "not created, showing configured
-  ports").
+  of each container), so the actual bindings are used. A stack that is not running (not created,
+  stopped or created: stopped containers publish nothing) falls back to the resolved model and
+  says so (`url` prints a stderr note `note: service 'postgres' is stopped, showing configured
+  ports`).
 
 `cli` templates run inside the container, so they normally use container ports and `localhost`,
 not `{{port}}`. Render failures in `up`/`show` are stderr warnings, not errors (v1 rule); in
