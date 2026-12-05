@@ -1,0 +1,7 @@
+name: Dagu
+description: Workflow engine and cron alternative with a web UI
+category: tools
+connect:
+  - web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8080}}'

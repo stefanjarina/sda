@@ -1,0 +1,32 @@
+# Dagu: Workflow engine and cron alternative with a web UI.
+# Image moved from ghcr.io/dagu-org/dagu to ghcr.io/dagucloud/dagu; data lives in /var/lib/dagu.
+# Host port 8090: 8080 is taken by ravendb / rethinkdb, 8088 by trino, 8888 by adminer.
+# Web UI login: admin / the service password, created on the first start only (recreate with
+# --volumes to change it).
+# Mounts the host Docker socket for container steps. The socket is root-owned, so PUID/PGID 0
+# make the image's entrypoint run dagu as root (it drops to uid 1000 otherwise; user: "0:0"
+# does not help, the entrypoint still switches user).
+# Timezone for schedules: sda up dagu -e SDA_DAGU_TZ=Europe/Prague
+services:
+  dagu:
+    image: ghcr.io/dagucloud/dagu:${SDA_VERSION:-latest}
+    environment:
+      DAGU_TZ: ${SDA_DAGU_TZ:-Etc/UTC}
+      DAGU_AUTH_MODE: builtin
+      DAGU_AUTH_BUILTIN_INITIAL_ADMIN_USERNAME: admin
+      DAGU_AUTH_BUILTIN_INITIAL_ADMIN_PASSWORD: ${SDA_PASSWORD:-Start123++}
+      PUID: "0"
+      PGID: "0"
+    ports:
+      - "${SDA_PORT_8080:-8090}:8080"
+    volumes:
+      - data:/var/lib/dagu
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  data:

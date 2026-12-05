@@ -327,6 +327,7 @@ Generated from the catalog's `sda.yaml` and `compose.yaml` files (host ports are
 | Service | Name | Description | Image | Host ports |
 | :------ | :--- | :---------- | :---- | :--------- |
 | `adminer` | Adminer | Web UI for SQL databases | `adminer:latest` | 8888 |
+| `dagu` | Dagu | Workflow engine and cron alternative with a web UI | `ghcr.io/dagucloud/dagu:latest` | 8090 |
 | `keycloak` | Keycloak | Identity and access management (dev mode) | `quay.io/keycloak/keycloak:latest` | 8180 |
 | `mailpit` | Mailpit | SMTP mail catcher with web UI | `axllent/mailpit:latest` | 1025, 8025 |
 | `portainer` | Portainer | Docker management web UI | `portainer/portainer-ce:latest` | 9080 |
@@ -348,6 +349,9 @@ Generated from the catalog's `sda.yaml` and `compose.yaml` files (host ports are
   works. The Administrator password is chosen there.
 - **influxdb** creates user `admin`, org `sda` and bucket `default` on the first start only.
   To change the password later, recreate it with `--volumes`.
+- **dagu** creates user `admin` with the service password on the first start only. It mounts the
+  Docker socket and runs as root for container steps. Set the schedule timezone with
+  `sda up dagu -e SDA_DAGU_TZ=Europe/Prague`.
 - **rustfs** (S3) uses access key `admin` and the service password as secret key.
 - **redpanda** advertises `localhost:19092` to the host and `redpanda:9092` to containers on the
   shared network.
