@@ -52,8 +52,11 @@ type Docker struct {
 }
 
 type PortMapping struct {
-	Host      int `mapstructure:"host"`
-	Container int `mapstructure:"container"`
+	// HostIP optionally restricts the published port to one host interface
+	// (e.g. 127.0.0.1). Empty means all interfaces.
+	HostIP    string `mapstructure:"hostIp"`
+	Host      int    `mapstructure:"host"`
+	Container int    `mapstructure:"container"`
 }
 
 type Volume struct {

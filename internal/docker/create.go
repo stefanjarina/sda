@@ -2,6 +2,8 @@ package docker
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
@@ -70,7 +72,12 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 	}
 
 	for _, p := range service.Docker.PortMappings {
-		args = append(args, "--publish", fmt.Sprintf("%d:%d", p.Host, p.Container))
+		publish := fmt.Sprintf("%d:%d", p.Host, p.Container)
+		if p.HostIP != "" {
+			// JoinHostPort brackets IPv6 addresses, as docker requires.
+			publish = fmt.Sprintf("%s:%d", net.JoinHostPort(p.HostIP, strconv.Itoa(p.Host)), p.Container)
+		}
+		args = append(args, "--publish", publish)
 	}
 
 	// e.g. "--ulimit nofile=262144:262144" - passed straight through so any
