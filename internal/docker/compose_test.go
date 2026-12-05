@@ -66,7 +66,7 @@ func TestResolveComposePathUsesConfigDir(t *testing.T) {
 	want := writeComposeFile(t, cfgDir, "myapp")
 
 	for _, rel := range []string{"./myapp/docker-compose.yml", "./myapp", "myapp"} {
-		got, err := resolveComposePath(config.Service{Name: "myapp", Compose: rel}, cfgDir)
+		got, err := resolveComposePath(config.V1Service{Name: "myapp", Compose: rel}, cfgDir)
 		if err != nil {
 			t.Fatalf("%s: unexpected error: %v", rel, err)
 		}
@@ -79,7 +79,7 @@ func TestResolveComposePathUsesConfigDir(t *testing.T) {
 func TestResolveComposePathAbsoluteIgnoresConfigDir(t *testing.T) {
 	want := writeComposeFile(t, t.TempDir(), "myapp")
 
-	got, err := resolveComposePath(config.Service{Name: "myapp", Compose: want}, t.TempDir())
+	got, err := resolveComposePath(config.V1Service{Name: "myapp", Compose: want}, t.TempDir())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestResolveComposePathEmptyConfigDirFallsBackToHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	want := writeComposeFile(t, filepath.Join(home, ".config", "sda"), "myapp")
 
-	got, err := resolveComposePath(config.Service{Name: "myapp", Compose: "./myapp"}, "")
+	got, err := resolveComposePath(config.V1Service{Name: "myapp", Compose: "./myapp"}, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestComposeArgsResolvesAgainstCfgDir(t *testing.T) {
 	want := writeComposeFile(t, cfgDir, "myapp")
 	d := &Api{cfg: &config.Config{Dir: cfgDir}}
 
-	args, err := d.composeArgs(config.Service{Name: "myapp", Compose: "./myapp"})
+	args, err := d.composeArgs(config.V1Service{Name: "myapp", Compose: "./myapp"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestResolveComposePathFolderMustMatchService(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeComposeFile(t, cfgDir, "other")
 
-	_, err := resolveComposePath(config.Service{Name: "myapp", Compose: "./other"}, cfgDir)
+	_, err := resolveComposePath(config.V1Service{Name: "myapp", Compose: "./other"}, cfgDir)
 	if err == nil || !strings.Contains(err.Error(), "must match service name") {
 		t.Fatalf("expected folder mismatch error, got %v", err)
 	}

@@ -295,7 +295,7 @@ func ensureNetwork(cli *docker.Api, network string, yes bool) error {
 // createCompose brings up a compose service, first taking the existing stack
 // down when recreating. With pull, images are refreshed before anything is
 // taken down.
-func createCompose(service config.Service, opts docker.ComposeUpOptions, removeVolumes, pull, yes bool) error {
+func createCompose(service config.V1Service, opts docker.ComposeUpOptions, removeVolumes, pull, yes bool) error {
 	client, err := newDockerClient()
 	if err != nil {
 		return err

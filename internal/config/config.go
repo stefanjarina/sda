@@ -3,17 +3,17 @@ package config
 var CONFIG Config
 
 type Config struct {
-	Network  string    `mapstructure:"defaultNetwork"`
-	Password string    `mapstructure:"defaultPassword"`
-	Prefix   string    `mapstructure:"prefix"`
-	Services []Service `mapstructure:"services"`
+	Network  string      `mapstructure:"defaultNetwork"`
+	Password string      `mapstructure:"defaultPassword"`
+	Prefix   string      `mapstructure:"prefix"`
+	Services []V1Service `mapstructure:"services"`
 
 	// Dir is the directory containing the loaded config file. Relative compose
 	// paths resolve against it. Set by the CLI after loading; not read from YAML.
 	Dir string `mapstructure:"-"`
 }
 
-type Service struct {
+type V1Service struct {
 	Name              string `mapstructure:"name"`
 	OutputName        string `mapstructure:"outputName"`
 	Version           string `mapstructure:"defaultVersion"`
@@ -32,14 +32,14 @@ type Service struct {
 }
 
 // IsComposeService returns true if the service is configured with a compose file
-func (s *Service) IsComposeService() bool {
+func (s *V1Service) IsComposeService() bool {
 	return s.Compose != ""
 }
 
 // ResolvePassword returns the password to use for this service, in order of
 // precedence: the CLI --password flag, the service's customPassword, then the
 // global defaultPassword.
-func (s *Service) ResolvePassword(cliPassword, defaultPassword string) string {
+func (s *V1Service) ResolvePassword(cliPassword, defaultPassword string) string {
 	if cliPassword != "" {
 		return cliPassword
 	}
@@ -75,7 +75,7 @@ type Volume struct {
 	Options string `mapstructure:"options"`
 }
 
-func (c *Config) GetServiceByName(name string) *Service {
+func (c *Config) GetServiceByName(name string) *V1Service {
 	for i := range c.Services {
 		if c.Services[i].Name == name {
 			return &c.Services[i]

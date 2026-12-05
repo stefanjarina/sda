@@ -13,7 +13,7 @@ func expandVolumeSource(source, containerName string) (string, error) {
 	return replacePlaceholder(source, map[string]string{"NAME": containerName})
 }
 
-func (d *Api) GetNamedVolumesForService(service *config.Service) ([]string, error) {
+func (d *Api) GetNamedVolumesForService(service *config.V1Service) ([]string, error) {
 	if service == nil {
 		return nil, nil
 	}
@@ -104,7 +104,7 @@ func replacePassword(text, password string) (string, error) {
 // errors and missing template keys. A docker service's connection string is
 // rendered against its configured port mappings, so {{port N}} must name a
 // published container port.
-func ValidateServiceTemplates(service *config.Service) error {
+func ValidateServiceTemplates(service *config.V1Service) error {
 	if service == nil {
 		return nil
 	}

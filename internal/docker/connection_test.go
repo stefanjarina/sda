@@ -28,7 +28,7 @@ func TestConnectionString(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := &config.Service{Name: "rabbit", ConnectionString: tt.tmpl}
+			svc := &config.V1Service{Name: "rabbit", ConnectionString: tt.tmpl}
 			svc.Docker.PortMappings = tt.mappings
 			got, err := d.ConnectionString(svc, "pw", ports)
 			if tt.wantErr != "" {
@@ -43,10 +43,10 @@ func TestConnectionString(t *testing.T) {
 		})
 	}
 
-	if got, err := d.ConnectionString(&config.Service{Name: "x"}, "pw", ports); got != "" || err != nil {
+	if got, err := d.ConnectionString(&config.V1Service{Name: "x"}, "pw", ports); got != "" || err != nil {
 		t.Errorf("no template: got %q, %v", got, err)
 	}
-	if _, err := d.ConnectionString(&config.Service{Name: "x", ConnectionString: "{{.PORT}}"}, "pw", nil); err == nil {
+	if _, err := d.ConnectionString(&config.V1Service{Name: "x", ConnectionString: "{{.PORT}}"}, "pw", nil); err == nil {
 		t.Error("{{.PORT}} with no ports should fail")
 	}
 }
@@ -92,7 +92,7 @@ func TestParsePortBindings(t *testing.T) {
 }
 
 func TestValidateConnectionStringTemplate(t *testing.T) {
-	svc := &config.Service{Name: "pg", ConnectionString: "postgresql://{{.HOST}}:{{port 5433}}"}
+	svc := &config.V1Service{Name: "pg", ConnectionString: "postgresql://{{.HOST}}:{{port 5433}}"}
 	svc.Docker.PortMappings = []config.PortMapping{{Host: 5432, Container: 5432}}
 	if err := ValidateServiceTemplates(svc); err == nil || !strings.Contains(err.Error(), "connectionString") {
 		t.Errorf("err = %v, want connectionString error", err)

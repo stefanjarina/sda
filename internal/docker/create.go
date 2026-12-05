@@ -11,7 +11,7 @@ import (
 
 // Create creates the container for service. password is the resolved
 // password (see config.Service.ResolvePassword) substituted for {{.PASSWORD}}.
-func (d *Api) Create(service *config.Service, network, password string) error {
+func (d *Api) Create(service *config.V1Service, network, password string) error {
 	if service == nil {
 		return fmt.Errorf("service is required")
 	}
@@ -44,7 +44,7 @@ func (d *Api) Create(service *config.Service, network, password string) error {
 // service's config into the equivalent CLI flags. password is the resolved
 // password substituted for {{.PASSWORD}} in env vars and custom app commands.
 // labels are "key=value" pairs passed as --label (see managedLabels).
-func buildCreateArgs(service *config.Service, containerName, network, password string, labels []string) ([]string, error) {
+func buildCreateArgs(service *config.V1Service, containerName, network, password string, labels []string) ([]string, error) {
 	args := []string{"create", "--name", containerName}
 
 	for _, l := range labels {
@@ -109,7 +109,7 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 
 // ImageRef returns the "image:tag" reference a docker service is created
 // from, e.g. "postgres:16".
-func ImageRef(service *config.Service) string {
+func ImageRef(service *config.V1Service) string {
 	return fmt.Sprintf("%s:%s", service.Docker.ImageName, service.Version)
 }
 

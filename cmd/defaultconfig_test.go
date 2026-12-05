@@ -66,7 +66,7 @@ func TestDefaultConfigServices(t *testing.T) {
 	}
 }
 
-func usesPassword(s *config.Service) bool {
+func usesPassword(s *config.V1Service) bool {
 	fields := append([]string{s.CliConnectCommand}, s.Docker.EnvVars...)
 	fields = append(fields, s.Docker.CustomAppCommands...)
 	for _, f := range fields {

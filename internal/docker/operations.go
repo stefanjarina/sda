@@ -348,11 +348,11 @@ func (d *Api) containerName(name string) string {
 	return fmt.Sprintf("%s-%s", d.cfg.Prefix, name)
 }
 
-func handleWebConnect(service *config.Service) error {
+func handleWebConnect(service *config.V1Service) error {
 	return utils.OpenURL(service.WebConnectUrl)
 }
 
-func (d *Api) handleCliConnect(service *config.Service, cliPassword, name string) error {
+func (d *Api) handleCliConnect(service *config.V1Service, cliPassword, name string) error {
 	tokens := splitArgs(service.CliConnectCommand)
 
 	if service.HasPassword {

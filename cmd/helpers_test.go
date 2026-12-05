@@ -153,7 +153,7 @@ func TestRejectNoOpBulk(t *testing.T) {
 
 func TestLookupConfiguredService(t *testing.T) {
 	config.CONFIG = config.Config{
-		Services: []config.Service{{Name: "postgres"}},
+		Services: []config.V1Service{{Name: "postgres"}},
 	}
 	t.Cleanup(func() { config.CONFIG = config.Config{} })
 

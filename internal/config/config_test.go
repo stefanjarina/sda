@@ -13,7 +13,7 @@ func TestGetServiceByName_Exists(t *testing.T) {
 		Network:  "sda-network",
 		Password: "password",
 		Prefix:   "sda-",
-		Services: []Service{
+		Services: []V1Service{
 			{
 				Name:    "postgres",
 				Version: "15",
@@ -43,7 +43,7 @@ func TestGetServiceByName_Exists(t *testing.T) {
 
 func TestGetServiceByName_ReturnsPointerIntoSlice(t *testing.T) {
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres", Docker: Docker{}},
 			{Name: "redis", Docker: Docker{}},
 		},
@@ -60,7 +60,7 @@ func TestGetServiceByName_ReturnsPointerIntoSlice(t *testing.T) {
 
 func TestGetServiceByName_NotExists(t *testing.T) {
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres"},
 		},
 	}
@@ -74,7 +74,7 @@ func TestGetServiceByName_NotExists(t *testing.T) {
 
 func TestGetAllServiceNames(t *testing.T) {
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres"},
 			{Name: "redis"},
 			{Name: "mssql"},
@@ -103,7 +103,7 @@ func TestServiceExists(t *testing.T) {
 	}
 
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres"},
 		},
 	}
@@ -156,7 +156,7 @@ services:
 
 func TestGetServiceByName_FirstService(t *testing.T) {
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres"},
 			{Name: "redis"},
 		},
@@ -174,7 +174,7 @@ func TestGetServiceByName_FirstService(t *testing.T) {
 
 func TestGetServiceByName_LastService(t *testing.T) {
 	cfg := Config{
-		Services: []Service{
+		Services: []V1Service{
 			{Name: "postgres"},
 			{Name: "redis"},
 			{Name: "mssql"},
@@ -193,7 +193,7 @@ func TestGetServiceByName_LastService(t *testing.T) {
 
 func TestGetAllServiceNames_Empty(t *testing.T) {
 	cfg := Config{
-		Services: []Service{},
+		Services: []V1Service{},
 	}
 
 	names := cfg.GetAllServiceNames()
@@ -205,7 +205,7 @@ func TestGetAllServiceNames_Empty(t *testing.T) {
 
 func TestServiceExists_Empty(t *testing.T) {
 	cfg := Config{
-		Services: []Service{},
+		Services: []V1Service{},
 	}
 
 	if cfg.ServiceExists("postgres") {
@@ -227,7 +227,7 @@ func TestServiceResolvePassword(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &Service{Name: "postgres", CustomPassword: tt.custom}
+			s := &V1Service{Name: "postgres", CustomPassword: tt.custom}
 			if got := s.ResolvePassword(tt.cli, "default"); got != tt.want {
 				t.Errorf("ResolvePassword(%q, %q) = %q, want %q", tt.cli, "default", got, tt.want)
 			}

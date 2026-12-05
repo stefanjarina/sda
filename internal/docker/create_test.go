@@ -8,7 +8,7 @@ import (
 )
 
 func TestBuildCreateArgs_Mssql(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name:           "mssql",
 		HasPassword:    true,
 		CustomPassword: "",
@@ -48,7 +48,7 @@ func TestBuildCreateArgs_Mssql(t *testing.T) {
 }
 
 func TestBuildCreateArgs_CustomAppCommands(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "redis-stack",
 		Docker: config.Docker{
 			ImageName:         "redis/redis-stack-server",
@@ -77,7 +77,7 @@ func TestBuildCreateArgs_CustomAppCommands(t *testing.T) {
 }
 
 func TestBuildCreateArgs_NoNetwork(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name:   "redis",
 		Docker: config.Docker{ImageName: "redis"},
 	}
@@ -96,7 +96,7 @@ func TestBuildCreateArgs_NoNetwork(t *testing.T) {
 }
 
 func TestBuildCreateArgs_BadTemplate(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			ImageName: "postgres",
@@ -112,7 +112,7 @@ func TestBuildCreateArgs_BadTemplate(t *testing.T) {
 }
 
 func TestBuildCreateArgs_LiteralNamedVolume(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			ImageName: "postgres",
@@ -141,7 +141,7 @@ func TestBuildCreateArgs_LiteralNamedVolume(t *testing.T) {
 }
 
 func TestBuildCreateArgs_QuotedAdditionalArgs(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "foo",
 		Docker: config.Docker{
 			ImageName:                 "postgres",
@@ -168,7 +168,7 @@ func TestBuildCreateArgs_QuotedAdditionalArgs(t *testing.T) {
 }
 
 func TestBuildCreateArgs_CustomAppCommandsRenderPassword(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name:        "surrealdb",
 		HasPassword: true,
 		Docker: config.Docker{
@@ -194,7 +194,7 @@ func TestBuildCreateArgs_CustomAppCommandsRenderPassword(t *testing.T) {
 }
 
 func TestBuildCreateArgs_CustomAppCommandsBadTemplate(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "foo",
 		Docker: config.Docker{
 			ImageName:         "foo",
@@ -209,7 +209,7 @@ func TestBuildCreateArgs_CustomAppCommandsBadTemplate(t *testing.T) {
 }
 
 func TestBuildCreateArgs_PortHostIP(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			ImageName: "postgres",
@@ -241,7 +241,7 @@ func TestBuildCreateArgs_PortHostIP(t *testing.T) {
 }
 
 func TestBuildCreateArgs_VolumeOptions(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			ImageName: "postgres",
@@ -265,7 +265,7 @@ func TestBuildCreateArgs_VolumeOptions(t *testing.T) {
 }
 
 func TestBuildCreateArgs_Labels(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name:   "redis",
 		Docker: config.Docker{ImageName: "redis"},
 	}

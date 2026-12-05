@@ -13,7 +13,7 @@ import (
 // - If path is relative, resolve it against configDir (falls back to ~/.config/sda)
 // - If path is a directory, search for docker-compose.yaml or docker-compose.yml
 // - If path is a file, use directly
-func resolveComposePath(service config.Service, configDir string) (string, error) {
+func resolveComposePath(service config.V1Service, configDir string) (string, error) {
 	composePath := service.Compose
 
 	// Expand path relative to config directory if not absolute
@@ -65,7 +65,7 @@ func resolveComposePath(service config.Service, configDir string) (string, error
 
 // composeArgs returns the leading `docker compose` argv shared by every
 // compose subcommand: the resolved compose file and the project name.
-func (d *Api) composeArgs(service config.Service) ([]string, error) {
+func (d *Api) composeArgs(service config.V1Service) ([]string, error) {
 	if service.Compose == "" {
 		return nil, fmt.Errorf("no compose file specified for service %s", service.Name)
 	}
@@ -88,7 +88,7 @@ type ComposeUpOptions struct {
 }
 
 // ComposeUp creates and (unless opts.NoStart) starts a compose project
-func (d *Api) ComposeUp(service config.Service, opts ComposeUpOptions) error {
+func (d *Api) ComposeUp(service config.V1Service, opts ComposeUpOptions) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -113,7 +113,7 @@ func composeUpArgs(opts ComposeUpOptions) []string {
 
 // ComposePull pulls the latest images of a compose project. Services that
 // are built locally (have a build section) are skipped rather than failing.
-func (d *Api) ComposePull(service config.Service) error {
+func (d *Api) ComposePull(service config.V1Service) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (d *Api) ComposePull(service config.Service) error {
 }
 
 // ComposeStart starts a compose project (similar to docker compose start)
-func (d *Api) ComposeStart(service config.Service) error {
+func (d *Api) ComposeStart(service config.V1Service) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -133,7 +133,7 @@ func (d *Api) ComposeStart(service config.Service) error {
 }
 
 // ComposeStop stops a compose project without removing it
-func (d *Api) ComposeStop(service config.Service) error {
+func (d *Api) ComposeStop(service config.V1Service) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -143,7 +143,7 @@ func (d *Api) ComposeStop(service config.Service) error {
 }
 
 // ComposeDown stops and removes a compose project
-func (d *Api) ComposeRestart(service config.Service) error {
+func (d *Api) ComposeRestart(service config.V1Service) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -152,7 +152,7 @@ func (d *Api) ComposeRestart(service config.Service) error {
 	return d.run(append(args, "restart")...)
 }
 
-func (d *Api) ComposeDown(service config.Service, removeVolumes bool) error {
+func (d *Api) ComposeDown(service config.V1Service, removeVolumes bool) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func (d *Api) ComposeDown(service config.Service, removeVolumes bool) error {
 }
 
 // ComposeLogs shows logs from a compose project
-func (d *Api) ComposeLogs(service config.Service, opts LogsOptions) error {
+func (d *Api) ComposeLogs(service config.V1Service, opts LogsOptions) error {
 	args, err := d.composeArgs(service)
 	if err != nil {
 		return err
@@ -189,6 +189,6 @@ func composeLogsArgs(opts LogsOptions) []string {
 
 // ResolveComposePath resolves and validates a compose service's file the same
 // way compose commands do (used by `sda config validate`).
-func ResolveComposePath(service config.Service, configDir string) (string, error) {
+func ResolveComposePath(service config.V1Service, configDir string) (string, error) {
 	return resolveComposePath(service, configDir)
 }

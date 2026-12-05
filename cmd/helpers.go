@@ -101,7 +101,7 @@ func rejectNoOpBulk(verb string, running, stopped bool) error {
 	return nil
 }
 
-func lookupConfiguredService(name string) (*config.Service, error) {
+func lookupConfiguredService(name string) (*config.V1Service, error) {
 	svc := config.CONFIG.GetServiceByName(name)
 	if svc == nil {
 		return nil, fmt.Errorf("Service '%s' is not in the list of available services", name)

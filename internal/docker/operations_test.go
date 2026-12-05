@@ -6,7 +6,7 @@ import (
 	"github.com/stefanjarina/sda/internal/config"
 )
 
-func testAPI(prefix string, services ...config.Service) *Api {
+func testAPI(prefix string, services ...config.V1Service) *Api {
 	return &Api{cfg: &config.Config{Prefix: prefix, Services: services}}
 }
 
@@ -110,7 +110,7 @@ func TestConnect_MissingService(t *testing.T) {
 }
 
 func TestConnect_WebNotSupported(t *testing.T) {
-	d := testAPI("sda", config.Service{
+	d := testAPI("sda", config.V1Service{
 		Name:          "redis",
 		HasWebConnect: false,
 		HasCliConnect: true,
@@ -123,7 +123,7 @@ func TestConnect_WebNotSupported(t *testing.T) {
 }
 
 func TestConnect_CliNotSupported(t *testing.T) {
-	d := testAPI("sda", config.Service{
+	d := testAPI("sda", config.V1Service{
 		Name:          "webonly",
 		HasWebConnect: true,
 		WebConnectUrl: "http://localhost:8080",
@@ -137,7 +137,7 @@ func TestConnect_CliNotSupported(t *testing.T) {
 }
 
 func TestListAvailable_UsesApiConfig(t *testing.T) {
-	d := testAPI("dev", config.Service{
+	d := testAPI("dev", config.V1Service{
 		Name:    "postgres",
 		Version: "16",
 		Docker:  config.Docker{ImageName: "postgres"},

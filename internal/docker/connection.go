@@ -71,7 +71,7 @@ func renderConnectionString(text string, data connectionData) (string, error) {
 // ConnectionString renders service's connectionString template with an
 // already-resolved password and the host port mappings the container is (or
 // will be) published with. It returns "" when the service defines none.
-func (d *Api) ConnectionString(service *config.Service, password string, ports []config.PortMapping) (string, error) {
+func (d *Api) ConnectionString(service *config.V1Service, password string, ports []config.PortMapping) (string, error) {
 	if service == nil || service.ConnectionString == "" {
 		return "", nil
 	}
@@ -95,7 +95,7 @@ func (d *Api) ConnectionString(service *config.Service, password string, ports [
 // service, using the ports its container was actually created with (so a
 // `create --port` override is honoured, running or not). Compose services
 // have no known ports: {{.PORT}} and {{port N}} fail for them.
-func (d *Api) ServiceConnectionString(service *config.Service, cliPassword string) (string, error) {
+func (d *Api) ServiceConnectionString(service *config.V1Service, cliPassword string) (string, error) {
 	if service == nil || service.ConnectionString == "" {
 		return "", nil
 	}

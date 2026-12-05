@@ -122,7 +122,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 // updateCompose pulls a compose project's images and re-applies it; compose
 // recreates only the containers whose image changed. A stopped project is
 // recreated without being started.
-func updateCompose(client *docker.Api, service config.Service, yes bool) error {
+func updateCompose(client *docker.Api, service config.V1Service, yes bool) error {
 	exists, running, err := client.ComposeStatus(service)
 	if err != nil {
 		return fmt.Errorf("Failed to get status of compose service '%s': %v", service.Name, err)

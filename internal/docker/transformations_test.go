@@ -115,7 +115,7 @@ func TestParsePorts(t *testing.T) {
 }
 
 func TestGetNamedVolumesForService(t *testing.T) {
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			Volumes: []config.Volume{
@@ -140,7 +140,7 @@ func TestGetNamedVolumesForService(t *testing.T) {
 
 func TestGetNamedVolumesForService_CreateAndRemoveAgree(t *testing.T) {
 	d := &Api{cfg: &config.Config{Prefix: "sda"}}
-	service := &config.Service{
+	service := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			Volumes: []config.Volume{
@@ -232,7 +232,7 @@ func TestReplacePlaceholder_Errors(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_BadEnv(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name: "mssql",
 		Docker: config.Docker{
 			EnvVars: []string{"OK=1", "PASS={{.PASSWORD"},
@@ -248,7 +248,7 @@ func TestValidateServiceTemplates_BadEnv(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_EnvCannotUseName(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			EnvVars: []string{"FOO={{.NAME}}"},
@@ -264,7 +264,7 @@ func TestValidateServiceTemplates_EnvCannotUseName(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_VolumeCannotUsePassword(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name: "postgres",
 		Docker: config.Docker{
 			Volumes: []config.Volume{{Source: "{{.PASSWORD}}-data", IsNamed: true}},
@@ -280,7 +280,7 @@ func TestValidateServiceTemplates_VolumeCannotUsePassword(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_CliCannotUseName(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name:              "postgres",
 		CliConnectCommand: "psql {{.NAME}}",
 	}
@@ -294,7 +294,7 @@ func TestValidateServiceTemplates_CliCannotUseName(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_OK(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name:              "postgres",
 		CliConnectCommand: "psql {{.PASSWORD}}",
 		Docker: config.Docker{
@@ -318,7 +318,7 @@ func TestReplacePassword(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_CustomAppCommandsCannotUseName(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name:   "surrealdb",
 		Docker: config.Docker{CustomAppCommands: []string{"start", "--pass", "{{.NAME}}"}},
 	}
@@ -329,7 +329,7 @@ func TestValidateServiceTemplates_CustomAppCommandsCannotUseName(t *testing.T) {
 }
 
 func TestValidateServiceTemplates_CustomAppCommandsPassword(t *testing.T) {
-	svc := &config.Service{
+	svc := &config.V1Service{
 		Name:   "surrealdb",
 		Docker: config.Docker{CustomAppCommands: []string{"start", "--pass", "{{.PASSWORD}}", "memory"}},
 	}

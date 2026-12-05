@@ -82,8 +82,8 @@ func TestComposeState(t *testing.T) {
 	}
 }
 
-func composeTestServices() []config.Service {
-	return []config.Service{
+func composeTestServices() []config.V1Service {
+	return []config.V1Service{
 		{Name: "postgres", Docker: config.Docker{ImageName: "postgres"}},
 		{Name: "dagu", Compose: "./dagu"},
 		{Name: "airflow", Compose: "./airflow"},
@@ -161,7 +161,7 @@ func TestFilterComposeServices(t *testing.T) {
 }
 
 func TestComposeServiceInfo(t *testing.T) {
-	svc := config.Service{Name: "dagu", Compose: "./dagu"}
+	svc := config.V1Service{Name: "dagu", Compose: "./dagu"}
 
 	tests := []struct {
 		state      string
@@ -189,7 +189,7 @@ func TestComposeServiceInfo(t *testing.T) {
 
 func TestComposeStatesFromDocker_SkipsWithoutComposeServices(t *testing.T) {
 	// No docker binary path is set: any attempt to shell out would fail.
-	d := testAPI("sda", config.Service{Name: "postgres", Docker: config.Docker{ImageName: "postgres"}})
+	d := testAPI("sda", config.V1Service{Name: "postgres", Docker: config.Docker{ImageName: "postgres"}})
 	states, err := d.composeStatesFromDocker()
 	if err != nil {
 		t.Fatalf("expected no docker call, got error: %v", err)
@@ -200,7 +200,7 @@ func TestComposeStatesFromDocker_SkipsWithoutComposeServices(t *testing.T) {
 }
 
 func TestListAvailable_ComposeService(t *testing.T) {
-	d := testAPI("sda", config.Service{Name: "dagu", Compose: "./dagu"})
+	d := testAPI("sda", config.V1Service{Name: "dagu", Compose: "./dagu"})
 	got := d.ListAvailable()
 	if len(got) != 1 {
 		t.Fatalf("len=%d", len(got))

@@ -15,8 +15,8 @@ import (
 
 const daemonDown = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
 
-func postgresService() config.Service {
-	return config.Service{
+func postgresService() config.V1Service {
+	return config.V1Service{
 		Name:        "postgres",
 		OutputName:  "PostgreSQL",
 		Version:     "16",
@@ -34,7 +34,7 @@ func postgresService() config.Service {
 
 // composeService writes <dir>/<name>/docker-compose.yml and returns a service
 // pointing at it, relative to dir (the config directory).
-func composeService(t *testing.T, dir, name string) config.Service {
+func composeService(t *testing.T, dir, name string) config.V1Service {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, name), 0o755); err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func composeService(t *testing.T, dir, name string) config.Service {
 	if err := os.WriteFile(filepath.Join(dir, name, "docker-compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return config.Service{Name: name, OutputName: name, Compose: "./" + name}
+	return config.V1Service{Name: name, OutputName: name, Compose: "./" + name}
 }
 
 func newApi(t *testing.T, cfg *config.Config) (*docker.Api, *dockertest.FakeRunner) {
@@ -55,7 +55,7 @@ func newApi(t *testing.T, cfg *config.Config) (*docker.Api, *dockertest.FakeRunn
 	return api, fake
 }
 
-func baseConfig(services ...config.Service) *config.Config {
+func baseConfig(services ...config.V1Service) *config.Config {
 	return &config.Config{Prefix: "sda", Network: "sda-net", Password: "Default123++", Services: services}
 }
 
@@ -366,7 +366,7 @@ func TestComposeBadPathNeverInvokesDocker(t *testing.T) {
 	cfg.Dir = t.TempDir()
 	api, fake := newApi(t, cfg)
 
-	err := api.ComposeUp(config.Service{Name: "ghost", Compose: "./ghost"}, docker.ComposeUpOptions{})
+	err := api.ComposeUp(config.V1Service{Name: "ghost", Compose: "./ghost"}, docker.ComposeUpOptions{})
 	if err == nil || !strings.Contains(err.Error(), "compose path not found") {
 		t.Fatalf("unexpected error %v", err)
 	}

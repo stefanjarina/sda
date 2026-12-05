@@ -81,7 +81,7 @@ func composeState(status string) string {
 
 // composeServiceInfo renders a configured compose service as a ServiceInfo.
 // state is one of the composeState* constants.
-func composeServiceInfo(service config.Service, state string) ServiceInfo {
+func composeServiceInfo(service config.V1Service, state string) ServiceInfo {
 	info := ServiceInfo{
 		Name:    service.Name,
 		Image:   "compose",
@@ -111,7 +111,7 @@ func composeServiceInfo(service config.Service, state string) ServiceInfo {
 // composeStates maps each configured compose service name to its current
 // state, given the projects reported by `docker compose ls --all`. Services
 // whose project does not exist are absent from the map.
-func composeStates(services []config.Service, projects []composeProject) map[string]string {
+func composeStates(services []config.V1Service, projects []composeProject) map[string]string {
 	states := make(map[string]string)
 	for _, svc := range services {
 		if !svc.IsComposeService() {
@@ -161,7 +161,7 @@ func (d *Api) composeStatesFromDocker() (map[string]string, error) {
 // filterComposeServices returns ServiceInfo entries for configured compose
 // services whose project exists and, when status is non-empty, is in that
 // state ("running" or "exited", mirroring `docker ps --filter status=`).
-func filterComposeServices(services []config.Service, states map[string]string, status string) []ServiceInfo {
+func filterComposeServices(services []config.V1Service, states map[string]string, status string) []ServiceInfo {
 	var infos []ServiceInfo
 	for _, svc := range services {
 		if !svc.IsComposeService() {
@@ -199,7 +199,7 @@ func (d *Api) ListCompose() ([]ServiceInfo, error) {
 
 // ComposeStatus reports whether a compose service's project exists and, if
 // so, whether any of its containers is running.
-func (d *Api) ComposeStatus(service config.Service) (exists, running bool, err error) {
+func (d *Api) ComposeStatus(service config.V1Service) (exists, running bool, err error) {
 	states, err := d.composeStatesFromDocker()
 	if err != nil {
 		return false, false, err
