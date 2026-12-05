@@ -43,6 +43,7 @@ Defined in `cmd/` directory:
 * `stop.go` - Stop services (acts as `docker stop` + `docker compose stop`)
 * `remove.go` - Remove services (acts as `docker rm` + `docker compose down`)
 * `list.go` - List services with filtering options
+* `table.go` - `renderTable()`, ANSI- and wide-rune-aware column alignment for `list` output (replaces `text/tabwriter`)
 * `logs.go` - View service logs
 * `show.go` - Show service details (Docker only)
 * `connect.go` - Connect to services (Docker only)
@@ -309,6 +310,7 @@ sda/
 │   ├── stop.go            # Stop command
 │   ├── remove.go          # Remove command
 │   ├── list.go            # List command
+│   ├── table.go           # ANSI/width-aware table renderer
 │   ├── logs.go            # Logs command
 │   ├── show.go            # Show command
 │   └── connect.go         # Connect command
