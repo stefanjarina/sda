@@ -4,68 +4,63 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/stefanjarina/sda/internal/docker"
+
+	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/utils"
 )
 
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop [service]",
-		Short: "Stop a service",
-		Long:  `Stop a service`,
-		Args:  bulkOrExactArgs,
-		RunE:  runStop,
+		Short: "Stop a running service",
+		Long: `Stop the containers of a service (docker compose stop), keeping them and their
+data. Port forwards of the service are removed.`,
+		Args: bulkOrExactArgs,
+		RunE: runStop,
 	}
 	addBulkFlags(cmd, "Stop")
 	return cmd
 }
 
 func runStop(cmd *cobra.Command, args []string) error {
-	sel, yes := readBulkFlags(cmd)
-	client, err := newDockerClient()
-	if err != nil {
-		return err
-	}
-
+	sel := readBulkFlags(cmd)
 	if sel.count() > 0 {
-		return runBulk(client, sel, bulkSpec{
-			verb:    "stop",
-			started: "Stopped",
-			empty:   "No services to stop",
-			prompt:  "Stop",
-			yes:     yes,
-			action: func(s docker.ServiceInfo) error {
-				if s.Compose {
-					svc, err := lookupConfiguredService(s.Name)
-					if err != nil {
-						return err
-					}
-					return client.ComposeStop(*svc)
-				}
-				return client.Stop(s.Name)
-			},
-		})
+		if sel.stopped {
+			return fmt.Errorf("cannot use --stopped with stop; services are already stopped (use --running or --all)")
+		}
+		return runBulk(bulkSpec{sel: sel, verb: "stop", done: "stopped", yes: yesFlag(cmd), action: func(t bulkTarget) error {
+			e, p, err := prepareService(t.name, nil)
+			if err != nil {
+				return err
+			}
+			if err := e.Stop(p); err != nil {
+				return err
+			}
+			removeForwards(e, t.name)
+			return nil
+		}})
 	}
 
 	name := args[0]
-	service, err := lookupConfiguredService(name)
+	e, p, err := prepareService(name, nil)
 	if err != nil {
 		return err
 	}
-	if service.IsComposeService() {
-		if err := client.ComposeStop(*service); err != nil {
-			return fmt.Errorf("Failed to stop compose service '%s': %v", name, err)
-		}
-		utils.Result(fmt.Sprintf("Stopped service '%s'", name))
-		return nil
-	}
-
-	if err := requireContainer(client, name); err != nil {
-		return err
-	}
-	if err := client.Stop(name); err != nil {
+	st, err := e.StackOf(name)
+	if err != nil {
 		return fmt.Errorf("Failed to stop service '%s': %v", name, err)
 	}
-	utils.Result(fmt.Sprintf("Stopped service '%s'", name))
+	switch {
+	case st.State == compose.StateNotCreated:
+		return notCreatedError(name)
+	case st.IsStopped():
+		utils.Result(fmt.Sprintf("Service '%s' is already stopped", name))
+		return nil
+	}
+	if err := e.Stop(p); err != nil {
+		return fmt.Errorf("Failed to stop service '%s': %v", name, err)
+	}
+	removeForwards(e, name)
+	utils.Result(fmt.Sprintf("Service '%s' stopped", name))
 	return nil
 }

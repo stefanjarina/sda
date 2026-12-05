@@ -1,25 +1,25 @@
 package cmd
 
 import (
-	"bytes"
-	_ "embed"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"github.com/stefanjarina/sda/internal/config"
-	"github.com/stefanjarina/sda/internal/docker"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/stefanjarina/sda/internal/catalog"
+	"github.com/stefanjarina/sda/internal/compose"
+	"github.com/stefanjarina/sda/internal/config"
+	"github.com/stefanjarina/sda/internal/utils"
 )
 
 var GitTag string
-var cfgFile string
 
-//go:embed defaultConfig.yaml
-var defaultCfgFile []byte
+// cfgFile is the --config flag: the global sda.yaml. Its directory is the
+// config directory.
+var cfgFile string
 
 var rootCmd = newRootCmd()
 
@@ -35,34 +35,38 @@ func newRootCmd() *cobra.Command {
 		Use:     "sda",
 		Version: GitTag,
 		Short:   "Simple Docker Apps",
-		Long:    `Simple Docker Apps`,
+		Long: `Simple Docker Apps: local development services (databases, caches, queues,
+tools) as Docker Compose stacks, one folder per service in the config directory.`,
 		// Errors are reported once, as text or JSON, by handleError.
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			commandStarted = true
-			return initConfig()
+			return loadApp()
 		},
 	}
 
-	root.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/sda/sda.yaml)")
+	root.PersistentFlags().StringVar(&cfgFile, "config", "", "global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)")
 	root.PersistentFlags().Bool("json", false, "output as json")
 	root.PersistentFlags().BoolP("yes", "y", false, "answer yes to all questions")
 	_ = viper.BindPFlag("json", root.PersistentFlags().Lookup("json"))
 
 	root.AddCommand(
-		newCreateCmd(),
+		newUpCmd(),
 		newStartCmd(),
 		newStopCmd(),
 		newRestartCmd(),
-		newRemoveCmd(),
-		newListCmd(),
+		newRmCmd(),
+		newUpdateCmd(),
+		newLsCmd(),
 		newLogsCmd(),
 		newShowCmd(),
 		newConnectCmd(),
+		newOpenCmd(),
 		newExecCmd(),
 		newURLCmd(),
-		newUpdateCmd(),
+		newForwardCmd(),
+		newEjectCmd(),
 		newConfigCmd(),
 	)
 
@@ -77,6 +81,7 @@ func Execute() {
 // execute runs root with args and returns the exit code, reporting any error.
 func execute(root *cobra.Command, args []string) int {
 	commandStarted = false
+	app = nil
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
 	return handleError(cmd, err, commandStarted)
@@ -87,99 +92,105 @@ func GetRootCommand() *cobra.Command {
 	return rootCmd
 }
 
-type configReadAction int
-
-const (
-	configWriteDefaults configReadAction = iota
-	configFail
-)
-
-func classifyConfigReadError(err error, userSupplied bool) (configReadAction, string) {
-	var notFound viper.ConfigFileNotFoundError
-	missing := errors.As(err, &notFound) || errors.Is(err, os.ErrNotExist)
-	if missing {
-		if userSupplied {
-			return configFail, fmt.Sprintf("Config file not found: %s", cfgFile)
-		}
-		return configWriteDefaults, ""
-	}
-	return configFail, fmt.Sprintf("Failed to read config %s: %v", cfgFile, err)
-}
-
-// resolveConfigFile points cfgFile at the active config file: the --config
-// value, or $HOME/.config/sda/sda.yaml (whose directory it creates). It
-// reports whether the path was supplied by the user.
-func resolveConfigFile() (userSupplied bool, err error) {
+// resolveConfigFile points cfgFile at the active global file: the --config
+// value, or $HOME/.config/sda/sda.yaml.
+func resolveConfigFile() error {
 	if cfgFile != "" {
-		return true, nil
+		if abs, err := filepath.Abs(cfgFile); err == nil {
+			cfgFile = abs
+		}
+		return nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return false, err
+		return err
 	}
-	cfgPath := filepath.Join(home, ".config", "sda")
-	cfgFile = filepath.Join(cfgPath, "sda.yaml")
-
-	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-		if err := os.MkdirAll(cfgPath, 0700); err != nil {
-			return false, fmt.Errorf("Error creating config directory: %v", err)
-		}
-	}
-	return false, nil
+	cfgFile = filepath.Join(home, ".config", "sda", config.GlobalFileName)
+	return nil
 }
 
-func initConfig() error {
-	userSupplied, err := resolveConfigFile()
+// configDir is the directory of the active global file.
+func configDir() string {
+	return filepath.Dir(cfgFile)
+}
+
+// initializeConfig creates the config directory on first run, silently
+// (D26): the default global file and every catalog service.
+func initializeConfig() error {
+	if err := os.MkdirAll(configDir(), 0700); err != nil {
+		return fmt.Errorf("Error creating config directory: %v", err)
+	}
+	if _, err := config.Initialize(cfgFile, catalog.Embedded(), GitTag); err != nil {
+		return err
+	}
+	return nil
+}
+
+// loadApp is the root PersistentPreRunE: config directory, first run,
+// global file, service discovery, catalog store. The engine is built on
+// first use, so commands that need no Docker never look for it.
+func loadApp() error {
+	if err := resolveConfigFile(); err != nil {
+		return err
+	}
+	if err := initializeConfig(); err != nil {
+		return err
+	}
+	g, unknown, err := config.LoadGlobal(cfgFile)
+	if err != nil {
+		return fmt.Errorf("Failed to read config %v (sda config validate)", err)
+	}
+	if err := g.Validate(); err != nil {
+		return fmt.Errorf("Invalid config %s: %s (sda config validate)", cfgFile, strings.ReplaceAll(err.Error(), "\n", "; "))
+	}
+	if len(unknown) > 0 {
+		warnf("%s: unknown keys (typo?): %s", cfgFile, strings.Join(unknown, ", "))
+	}
+	services, warnings, err := config.Discover(g.Dir)
+	if err != nil {
+		return fmt.Errorf("Failed to read services: %v", err)
+	}
+	for _, w := range warnings {
+		if w.Kind != config.WarnNoComposeFile {
+			warnf("%s", w.Message)
+		}
+	}
+	store, err := config.OpenStore(g.Dir, catalog.Embedded(), GitTag)
 	if err != nil {
 		return err
 	}
-	viper.SetConfigFile(cfgFile)
-
-	viper.SetEnvPrefix("SDA")
-	viper.AutomaticEnv()
-
-	if err := viper.ReadInConfig(); err != nil {
-		action, msg := classifyConfigReadError(err, userSupplied)
-		switch action {
-		case configWriteDefaults:
-			if err := saveConfig(defaultCfgFile); err != nil {
-				return err
-			}
-		default:
-			return errors.New(msg)
-		}
-	}
-
-	config.CONFIG = config.Config{}
-	if err := viper.Unmarshal(&config.CONFIG); err != nil {
-		return fmt.Errorf("Error reading config file: %v", err)
-	}
-	config.CONFIG.Dir = configDir(cfgFile)
-
-	for i := range config.CONFIG.Services {
-		if err := docker.ValidateServiceTemplates(&config.CONFIG.Services[i]); err != nil {
-			return err
-		}
-	}
+	app = &appState{global: &g, services: services, store: store}
 	return nil
 }
 
-// configDir returns the absolute directory of the active config file, which
-// relative compose paths are resolved against.
-func configDir(file string) string {
-	dir := filepath.Dir(file)
-	if abs, err := filepath.Abs(dir); err == nil {
-		return abs
-	}
-	return dir
+// appState is what the root PersistentPreRunE loaded for the running command.
+type appState struct {
+	global   *config.Global
+	services []config.Service
+	store    *config.Store
+	eng      *compose.Engine
 }
 
-func saveConfig(defaultConfig []byte) error {
-	r := bytes.NewReader(defaultConfig)
-	_ = viper.ReadConfig(r)
+var app *appState
 
-	if err := os.WriteFile(cfgFile, defaultConfig, 0600); err != nil {
-		return fmt.Errorf("Error writing config file: %v", err)
+// engine returns the compose engine, building it on first use.
+func (a *appState) engine() (*compose.Engine, error) {
+	if a.eng == nil {
+		e, err := newEngine(a.global)
+		if err != nil {
+			return nil, err
+		}
+		a.eng = e
 	}
-	return nil
+	return a.eng, nil
+}
+
+// warnf prints a warning on stderr, in text mode only (D26: warnings are
+// about something wrong in this invocation; JSON mode keeps stderr for
+// errors and compose's own output).
+func warnf(format string, args ...any) {
+	if utils.JSONMode() {
+		return
+	}
+	_, _ = fmt.Fprintf(os.Stderr, "warning: "+format+"\n", args...)
 }

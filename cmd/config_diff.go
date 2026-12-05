@@ -1,247 +1,221 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
-	"reflect"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
 )
 
-// fieldDiff is one setting whose value differs from the embedded default.
-type fieldDiff struct {
-	Field   string `json:"field"`
-	Value   string `json:"value"`
-	Default string `json:"default"`
-	// Hidden marks a password whose values are not shown.
-	Hidden bool `json:"hidden,omitempty"`
+// File changes reported by config diff.
+const (
+	changeChanged          = "changed"            // edited by you
+	changeDeleted          = "deleted"            // a shipped file you deleted
+	changeExtra            = "extra"              // a file you added (kept by reset)
+	changeAddedInCatalog   = "added-in-catalog"   // new in this sda's catalog
+	changeRemovedInCatalog = "removed-in-catalog" // no longer in the catalog
+	changeChangedInCatalog = "changed-in-catalog" // updated in the catalog
+	changeChangedByBoth    = "changed-by-both"    // edited by you and updated in the catalog
+)
+
+var changeText = map[string]string{
+	changeChanged:          "changed",
+	changeDeleted:          "deleted",
+	changeExtra:            "extra",
+	changeAddedInCatalog:   "new in catalog",
+	changeRemovedInCatalog: "removed from catalog",
+	changeChangedInCatalog: "changed in catalog",
+	changeChangedByBoth:    "changed by you and in catalog",
 }
 
-type serviceDiff struct {
-	Name   string      `json:"name"`
-	Fields []fieldDiff `json:"fields"`
+type diffFile struct {
+	Path   string `json:"path"`
+	Change string `json:"change"`
 }
 
-// configDiff compares a user config with the defaults shipped in sda.
-type configDiff struct {
-	Path     string        `json:"path"`
-	Settings []fieldDiff   `json:"settings"`
-	Missing  []string      `json:"missing"` // default services absent from the user config
-	Changed  []serviceDiff `json:"changed"` // default services the user config defines differently
-	Custom   []string      `json:"custom"`  // user services that are not defaults
+type diffEntry struct {
+	Name  string     `json:"name"`
+	State string     `json:"state"`
+	Files []diffFile `json:"files"`
 }
 
 func newConfigDiffCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "diff",
-		Short: "Compare the config file with the defaults built into sda",
-		Long: `Compare the config file with the defaults built into this sda version,
-service by service:
+	cmd := &cobra.Command{
+		Use:   "diff [service...]",
+		Short: "Compare the service folders with the catalog of this sda",
+		Long: `List every service that is not identical to this sda's catalog, with the
+files that differ:
 
-  missing  default services your config does not have (new in this version,
-           or removed by you) - add them with 'sda config reset'
-  changed  default services your config defines differently - restore one
-           with 'sda config reset <service>'
-  custom   your own services, which reset never touches`,
-		Args: cobra.NoArgs,
+  outdated   untouched by you; the catalog has a newer version (sda config reset upgrades it)
+  modified   you edited shipped files
+  conflict   you edited shipped files and the catalog changed them too
+  new        in the catalog, never installed (sda up <name>)
+  removed    installed once, then deleted by you
+  custom     your own service
+  retired    no longer in the catalog
+
+Local files (override.env, compose.override.yaml) never appear.`,
 		RunE: runConfigDiff,
 	}
+	cmd.Flags().Bool("all", false, "Also list services that are current")
+	return cmd
 }
 
 func runConfigDiff(cmd *cobra.Command, args []string) error {
-	if err := ensureConfigFile(); err != nil {
-		return err
-	}
-	_, user, err := readUserConfig()
+	all, _ := cmd.Flags().GetBool("all")
+	store, err := openStore()
 	if err != nil {
 		return err
 	}
-	defaults, err := defaultConfig()
+	states, err := store.States()
 	if err != nil {
 		return err
 	}
-	d := diffConfigs(user, defaults)
-	d.Path = cfgFile
+	names := slices.Sorted(maps.Keys(states))
+	if len(args) > 0 {
+		names = nil
+		for _, a := range args {
+			if _, ok := states[a]; !ok {
+				return unknownCatalogError(store, a)
+			}
+			if !slices.Contains(names, a) {
+				names = append(names, a)
+			}
+		}
+	}
+
+	entries := []diffEntry{}
+	for _, name := range names {
+		st := states[name]
+		if st == config.StateCurrent && !all && len(args) == 0 {
+			continue
+		}
+		files, err := diffFiles(store, name, st)
+		if err != nil {
+			return err
+		}
+		entries = append(entries, diffEntry{Name: name, State: string(st), Files: files})
+	}
 
 	if utils.JSONMode() {
-		utils.JSON(d)
+		utils.JSON(entries)
 		return nil
 	}
-	printConfigDiff(d)
-	return nil
+	if len(entries) == 0 {
+		fmt.Println("Every service matches the catalog.")
+		return nil
+	}
+	rows := [][]tableCell{}
+	for _, e := range entries {
+		var parts []string
+		for _, f := range e.Files {
+			parts = append(parts, fmt.Sprintf("%s (%s)", f.Path, changeText[f.Change]))
+		}
+		rows = append(rows, []tableCell{{Text: e.State}, {Text: e.Name}, {Text: strings.Join(parts, ", ")}})
+	}
+	return renderTable(os.Stdout, rows)
 }
 
-func diffConfigs(user, defaults config.Config) configDiff {
-	d := configDiff{Settings: []fieldDiff{}, Missing: []string{}, Changed: []serviceDiff{}, Custom: []string{}}
+// diffFiles compares one service's disk (D), manifest (M) and catalog (C)
+// file by file. A catalog service missing from the manifest compares
+// against the catalog (M = C).
+func diffFiles(store *config.Store, name string, st config.State) ([]diffFile, error) {
+	files := []diffFile{}
+	if !store.Catalog.Has(name) || !st.Installed() {
+		return files, nil
+	}
+	cat, err := store.Catalog.Hash(name)
+	if err != nil {
+		return nil, err
+	}
+	man := cat
+	if entry, ok := store.Manifest.Services[name]; ok {
+		man = entry.Files
+	}
+	dir := config.ServiceDir(store.Dir, name)
+	disk, err := diskHashes(dir)
+	if err != nil {
+		return nil, err
+	}
 
-	userTop := config.Config{Network: user.Network, Password: user.Password, Prefix: user.Prefix}
-	defTop := config.Config{Network: defaults.Network, Password: defaults.Password, Prefix: defaults.Prefix}
-	d.Settings = diffFields(userTop, defTop)
-
-	for _, def := range defaults.Services {
-		u := user.GetServiceByName(def.Name)
-		if u == nil {
-			d.Missing = append(d.Missing, def.Name)
+	paths := map[string]bool{}
+	for _, m := range []map[string]string{cat, man, disk} {
+		for p := range m {
+			paths[p] = true
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(paths)) {
+		if config.IsLocalFile(p) {
 			continue
 		}
-		if fields := diffFields(*u, def); len(fields) > 0 {
-			d.Changed = append(d.Changed, serviceDiff{Name: def.Name, Fields: fields})
-		}
-	}
-	for _, u := range user.Services {
-		if !defaults.ServiceExists(u.Name) && !slices.Contains(d.Custom, u.Name) {
-			d.Custom = append(d.Custom, u.Name)
-		}
-	}
-	return d
-}
-
-func printConfigDiff(d configDiff) {
-	fmt.Printf("Comparing %s with the defaults of sda %s\n", d.Path, versionOrDev())
-	if len(d.Settings)+len(d.Missing)+len(d.Changed) == 0 {
-		fmt.Println("\nNo differences from the defaults" + customSuffix(d.Custom))
-		return
-	}
-	if len(d.Settings) > 0 {
-		fmt.Println("\nSettings:")
-		printFields(d.Settings, "  ")
-	}
-	if len(d.Missing) > 0 {
-		fmt.Println("\nMissing default services (add with 'sda config reset'):")
-		for _, n := range d.Missing {
-			fmt.Printf("  + %s\n", n)
-		}
-	}
-	if len(d.Changed) > 0 {
-		fmt.Println("\nChanged default services (restore with 'sda config reset <service>'):")
-		for _, s := range d.Changed {
-			fmt.Printf("  ~ %s\n", s.Name)
-			printFields(s.Fields, "      ")
-		}
-	}
-	if len(d.Custom) > 0 {
-		fmt.Println("\nCustom services (kept by reset):")
-		for _, n := range d.Custom {
-			fmt.Printf("  * %s\n", n)
-		}
-	}
-}
-
-func customSuffix(custom []string) string {
-	if len(custom) == 0 {
-		return ""
-	}
-	return fmt.Sprintf(" (plus %d custom service(s): %s)", len(custom), strings.Join(custom, ", "))
-}
-
-func printFields(fields []fieldDiff, indent string) {
-	for _, f := range fields {
-		if f.Hidden {
-			fmt.Printf("%s%s: changed from the default\n", indent, f.Field)
+		c, inC := cat[p]
+		m, inM := man[p]
+		d, inD := disk[p]
+		if !inM && !inC {
+			files = append(files, diffFile{p, changeExtra})
 			continue
 		}
-		fmt.Printf("%s%s: %s (default: %s)\n", indent, f.Field, f.Value, f.Default)
-	}
-}
-
-func versionOrDev() string {
-	if GitTag == "" {
-		return "(dev)"
-	}
-	return GitTag
-}
-
-// secretFields are compared but never printed.
-var secretFields = map[string]bool{"defaultPassword": true, "customPassword": true}
-
-// diffFields compares two values of the same struct type field by field,
-// naming fields by their YAML keys (e.g. docker.portMappings[0].host).
-func diffFields(user, def any) []fieldDiff {
-	u, d := map[string]string{}, map[string]string{}
-	flattenFields("", reflect.ValueOf(user), u)
-	flattenFields("", reflect.ValueOf(def), d)
-
-	keys := map[string]bool{}
-	for k := range u {
-		keys[k] = true
-	}
-	for k := range d {
-		keys[k] = true
-	}
-	sorted := make([]string, 0, len(keys))
-	for k := range keys {
-		sorted = append(sorted, k)
-	}
-	sort.Strings(sorted)
-
-	var out []fieldDiff
-	for _, k := range sorted {
-		if u[k] == d[k] {
-			continue
-		}
-		f := fieldDiff{Field: k, Value: display(u[k]), Default: display(d[k])}
-		if secretFields[lastKey(k)] {
-			f = fieldDiff{Field: k, Hidden: true}
-		}
-		out = append(out, f)
-	}
-	return out
-}
-
-func lastKey(path string) string {
-	if i := strings.LastIndex(path, "."); i >= 0 {
-		return path[i+1:]
-	}
-	return path
-}
-
-func display(v string) string {
-	if v == "" {
-		return `""`
-	}
-	return v
-}
-
-// flattenFields records every leaf of v under its dotted YAML path. Zero
-// values are left out, so an absent key equals an empty one. Lists of
-// scalars are one value; lists of structs are indexed.
-func flattenFields(prefix string, v reflect.Value, out map[string]string) {
-	switch v.Kind() {
-	case reflect.Struct:
-		t := v.Type()
-		for i := 0; i < t.NumField(); i++ {
-			tag := t.Field(i).Tag.Get("mapstructure")
-			if tag == "" || tag == "-" || tag == "services" {
-				continue
+		userChanged := inM && d != m // includes deletion (d == "")
+		catalogChanged := c != m
+		switch {
+		case userChanged && catalogChanged:
+			files = append(files, diffFile{p, changeChangedByBoth})
+		case userChanged && !inD:
+			files = append(files, diffFile{p, changeDeleted})
+		case userChanged:
+			files = append(files, diffFile{p, changeChanged})
+		case catalogChanged && !inM:
+			if !inD {
+				files = append(files, diffFile{p, changeAddedInCatalog})
+			} else if d != c {
+				files = append(files, diffFile{p, changeChanged})
 			}
-			key := tag
-			if prefix != "" {
-				key = prefix + "." + tag
-			}
-			flattenFields(key, v.Field(i), out)
-		}
-	case reflect.Slice:
-		if v.Len() == 0 {
-			return
-		}
-		if v.Type().Elem().Kind() == reflect.Struct {
-			for i := 0; i < v.Len(); i++ {
-				flattenFields(fmt.Sprintf("%s[%d]", prefix, i), v.Index(i), out)
-			}
-			return
-		}
-		items := make([]string, v.Len())
-		for i := range items {
-			items[i] = fmt.Sprint(v.Index(i).Interface())
-		}
-		out[prefix] = "[" + strings.Join(items, ", ") + "]"
-	default:
-		if !v.IsZero() {
-			out[prefix] = fmt.Sprint(v.Interface())
+		case catalogChanged && !inC:
+			files = append(files, diffFile{p, changeRemovedInCatalog})
+		case catalogChanged:
+			files = append(files, diffFile{p, changeChangedInCatalog})
 		}
 	}
+	return files, nil
+}
+
+// diskHashes hashes every regular file below dir (slash-separated paths).
+func diskHashes(dir string) (map[string]string, error) {
+	out := map[string]string{}
+	root := dir
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		root = resolved
+	}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out[filepath.ToSlash(rel)] = catalog.HashBytes(data)
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	return out, err
 }

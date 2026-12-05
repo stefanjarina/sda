@@ -1,245 +1,256 @@
 package cmd
 
 import (
-	"bytes"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/stefanjarina/sda/internal/catalog"
+	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
-	"go.yaml.in/yaml/v3"
 )
 
 func newConfigResetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reset [service...]",
-		Short: "Merge or restore defaults built into sda into the config file",
-		Long: `Bring defaults built into this sda version into the config file. Your
-own services are never touched.
+		Short: "Upgrade or restore service folders from the catalog",
+		Long: `Write catalog files into service folders. The affected folders are copied to
+backups/<timestamp>/ first.
 
-  sda config reset             add the default services your config is missing
-  sda config reset <service>   restore these services to their default definition
-  sda config reset --all       replace the whole file with the defaults
+  sda config reset               upgrade every outdated service (untouched by you);
+                                 modified and conflicting ones are only listed
+  sda config reset <service>...  restore these services from the catalog (installs
+                                 new / removed ones); extra and local files stay
+  sda config reset --all         restore every installed catalog service and the
+                                 global sda.yaml
 
-The previous file is saved next to it as sda.yaml.bak. Comments and
-formatting of the rest of the file are kept (except with --all). Use
-'sda config diff' to see what would change.`,
+--include-local also deletes override.env and compose.override.yaml of the
+affected services. Running services keep running: apply the new files with
+'sda update <service>' or 'sda up <service>'.`,
 		RunE: runConfigReset,
 	}
-	cmd.Flags().Bool("all", false, "Replace the whole config file with the defaults")
+	cmd.Flags().Bool("all", false, "Restore every installed catalog service and the global sda.yaml")
+	cmd.Flags().Bool("include-local", false, "Also delete override.env and compose.override.yaml of the affected services")
 	return cmd
 }
 
+type resetResult struct {
+	Backup    string      `json:"backup,omitempty"`
+	Upgraded  []string    `json:"upgraded"`
+	Restored  []string    `json:"restored"`
+	Installed []string    `json:"installed"`
+	Global    bool        `json:"global"`
+	Skipped   []diffEntry `json:"skipped"`
+	nothing   bool
+}
+
+// resetNow is the backup timestamp. Tests replace it.
+var resetNow = time.Now
+
 func runConfigReset(cmd *cobra.Command, args []string) error {
 	all, _ := cmd.Flags().GetBool("all")
-	yes, _ := cmd.Flags().GetBool("yes")
+	includeLocal, _ := cmd.Flags().GetBool("include-local")
 	if all && len(args) > 0 {
-		return fmt.Errorf("--all cannot be combined with service names")
+		return fmt.Errorf("cannot specify services with --all")
 	}
-	if err := ensureConfigFile(); err != nil {
+	if err := initializeConfig(); err != nil {
 		return err
 	}
-	original, err := os.ReadFile(cfgFile)
+	store, err := openStore()
 	if err != nil {
-		return fmt.Errorf("Failed to read config %s: %v", cfgFile, err)
+		return err
+	}
+	states, err := store.States()
+	if err != nil {
+		return err
 	}
 
-	var updated []byte
-	var added, restored []string
-	var question string
-	if all {
-		updated = defaultCfgFile
-		question = fmt.Sprintf("Replace %s with the defaults? Custom services and settings will be lost (a backup is kept). (Y/n): ", cfgFile)
-	} else {
-		updated, added, restored, err = mergeDefaults(original, defaultCfgFile, args)
-		if err != nil {
-			return err
+	res := resetResult{Upgraded: []string{}, Restored: []string{}, Installed: []string{}, Skipped: []diffEntry{}}
+	// targets: name -> what happens (upgraded / restored / installed).
+	var upgrade, restore, install []string
+	switch {
+	case len(args) > 0:
+		for _, name := range args {
+			st, ok := states[name]
+			if !ok {
+				return unknownCatalogError(store, name)
+			}
+			switch {
+			case st == config.StateNew || st == config.StateRemoved:
+				install = appendUnique(install, name)
+			case st == config.StateCustom || st == config.StateRetired:
+				return fmt.Errorf("Service '%s' is not in the catalog of this sda (%s); nothing to reset it to", name, st)
+			default:
+				restore = appendUnique(restore, name)
+			}
 		}
-		if len(added)+len(restored) == 0 {
-			utils.Result("Config already has every default service; nothing to do")
-			return nil
+	case all:
+		for _, name := range slices.Sorted(maps.Keys(states)) {
+			switch st := states[name]; st {
+			case config.StateCurrent, config.StateOutdated, config.StateModified, config.StateConflict:
+				restore = append(restore, name)
+			case config.StateNew, config.StateRemoved:
+				res.Skipped = append(res.Skipped, diffEntry{Name: name, State: string(st), Files: []diffFile{}})
+			}
 		}
+		res.Global = true
+	default:
+		for _, name := range slices.Sorted(maps.Keys(states)) {
+			switch st := states[name]; st {
+			case config.StateOutdated:
+				upgrade = append(upgrade, name)
+			case config.StateModified, config.StateConflict:
+				res.Skipped = append(res.Skipped, diffEntry{Name: name, State: string(st), Files: []diffFile{}})
+			}
+		}
+	}
+
+	touched := slices.Concat(upgrade, restore, install)
+	if len(touched) == 0 && !res.Global {
+		res.nothing = true
+		return reportReset(res, all)
+	}
+
+	if !yesFlag(cmd) {
 		var parts []string
-		if len(added) > 0 {
-			parts = append(parts, "add "+strings.Join(added, ", "))
+		if len(upgrade) > 0 {
+			parts = append(parts, "upgrade "+strings.Join(upgrade, ", "))
 		}
-		if len(restored) > 0 {
-			parts = append(parts, "restore "+strings.Join(restored, ", ")+" to the defaults")
+		if len(restore) > 0 {
+			parts = append(parts, "restore "+strings.Join(restore, ", ")+" from the catalog")
 		}
-		question = fmt.Sprintf("This will %s in %s. Continue? (Y/n): ", strings.Join(parts, " and "), cfgFile)
-	}
-
-	if !yes {
+		if len(install) > 0 {
+			parts = append(parts, "install "+strings.Join(install, ", "))
+		}
+		if res.Global {
+			parts = append(parts, "reset the global sda.yaml")
+		}
+		if includeLocal {
+			parts = append(parts, "delete their override.env and compose.override.yaml")
+		}
+		question := fmt.Sprintf("%s (a backup is made first)? (Y/n): ", capitalize(strings.Join(parts, "; ")))
 		if err := confirmOrCancel(question); err != nil {
 			return err
 		}
 	}
 
-	backup := cfgFile + ".bak"
-	if err := os.WriteFile(backup, original, 0600); err != nil {
-		return fmt.Errorf("Failed to write backup %s: %v", backup, err)
+	backup, err := store.Backup(slices.Concat(upgrade, restore), resetNow())
+	if err != nil {
+		return fmt.Errorf("Backup failed, nothing was changed: %v", err)
 	}
-	if err := os.WriteFile(cfgFile, updated, 0600); err != nil {
-		return fmt.Errorf("Error writing config file: %v", err)
+	res.Backup = backup
+	if res.Global {
+		if data, err := os.ReadFile(cfgFile); err == nil {
+			if err := os.WriteFile(filepath.Join(backup, config.GlobalFileName), data, 0600); err != nil {
+				return fmt.Errorf("Backup failed, nothing was changed: %v", err)
+			}
+		}
 	}
 
+	for _, name := range upgrade {
+		if err := store.Materialize(name); err != nil {
+			return fmt.Errorf("Failed to upgrade '%s': %v", name, err)
+		}
+		res.Upgraded = append(res.Upgraded, name)
+	}
+	for _, name := range restore {
+		if err := restoreService(store, name); err != nil {
+			return fmt.Errorf("Failed to restore '%s': %v", name, err)
+		}
+		res.Restored = append(res.Restored, name)
+	}
+	for _, name := range install {
+		if err := store.Materialize(name); err != nil {
+			return fmt.Errorf("Failed to install '%s': %v", name, err)
+		}
+		res.Installed = append(res.Installed, name)
+	}
+	if includeLocal {
+		for _, name := range touched {
+			dir := config.ServiceDir(store.Dir, name)
+			for _, f := range config.LocalFileNames {
+				if err := os.Remove(filepath.Join(dir, f)); err != nil && !os.IsNotExist(err) {
+					return fmt.Errorf("Failed to delete %s of '%s': %v", f, name, err)
+				}
+			}
+		}
+	}
+	if err := store.Save(); err != nil {
+		return err
+	}
+	if res.Global {
+		if err := os.WriteFile(cfgFile, catalog.DefaultGlobal(), 0600); err != nil {
+			return fmt.Errorf("Failed to reset %s: %v", cfgFile, err)
+		}
+	}
+	return reportReset(res, all)
+}
+
+// restoreService rewrites a service's shipped files from the catalog and
+// deletes shipped files the catalog no longer has (the backup keeps them).
+func restoreService(store *config.Store, name string) error {
+	cat, err := store.Catalog.Hash(name)
+	if err != nil {
+		return err
+	}
+	if entry, ok := store.Manifest.Services[name]; ok {
+		dir := config.ServiceDir(store.Dir, name)
+		for rel := range entry.Files {
+			if _, still := cat[rel]; !still && !config.IsLocalFile(rel) {
+				if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			}
+		}
+	}
+	return store.Materialize(name)
+}
+
+func reportReset(res resetResult, all bool) error {
 	if utils.JSONMode() {
-		utils.JSON(map[string]any{
-			"ok": true, "path": cfgFile, "backup": backup, "all": all,
-			"added": nonNil(added), "restored": nonNil(restored),
-		})
+		utils.JSON(res)
 		return nil
 	}
-	switch {
-	case all:
-		fmt.Printf("Replaced %s with the defaults\n", cfgFile)
-	default:
-		if len(added) > 0 {
-			fmt.Printf("Added: %s\n", strings.Join(added, ", "))
-		}
-		if len(restored) > 0 {
-			fmt.Printf("Restored: %s\n", strings.Join(restored, ", "))
+	if res.Backup != "" {
+		fmt.Printf("Backup: %s\n", res.Backup)
+	}
+	for _, n := range res.Upgraded {
+		fmt.Printf("Upgraded '%s'\n", n)
+	}
+	for _, n := range res.Restored {
+		fmt.Printf("Restored '%s' from the catalog\n", n)
+	}
+	for _, n := range res.Installed {
+		fmt.Printf("Installed '%s' from the catalog\n", n)
+	}
+	if res.Global {
+		fmt.Printf("Reset %s\n", cfgFile)
+	}
+	if res.nothing {
+		fmt.Println("Nothing to upgrade.")
+	}
+	for _, s := range res.Skipped {
+		if all {
+			fmt.Printf("Skipped %s (%s; sda ls --catalog)\n", s.Name, s.State)
+		} else {
+			fmt.Printf("Skipped %s (%s; restore it with sda config reset %s)\n", s.Name, s.State, s.Name)
 		}
 	}
-	fmt.Printf("Backup of the previous config: %s\n", backup)
+	if changed := slices.Concat(res.Upgraded, res.Restored); len(changed) > 0 {
+		fmt.Println("Running services keep their old files until 'sda update <service>' or 'sda up <service>'.")
+	}
 	return nil
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
+func appendUnique(s []string, v string) []string {
+	if slices.Contains(s, v) {
+		return s
 	}
-	return s
-}
-
-// mergeDefaults returns userYAML with default services merged in. With no
-// names it appends every default service the user config lacks; with names it
-// replaces (or appends) exactly those, which must be default services. It
-// edits the YAML node tree, so the user's comments, ordering and quoting
-// survive.
-func mergeDefaults(userYAML, defaultYAML []byte, names []string) (out []byte, added, restored []string, err error) {
-	userDoc, err := parseYAMLDoc(userYAML)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("Failed to parse config %s: %v (run 'sda config validate')", cfgFile, err)
-	}
-	defDoc, err := parseYAMLDoc(defaultYAML)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("embedded default config is invalid: %v", err)
-	}
-	userSeq, err := servicesNode(userDoc, true)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	defSeq, err := servicesNode(defDoc, false)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("embedded default config: %v", err)
-	}
-	// `services: []` is a flow list; services are written as a block list.
-	userSeq.Style &^= yaml.FlowStyle
-
-	if len(names) == 0 {
-		for _, def := range defSeq.Content {
-			name := serviceNodeName(def)
-			if indexOfService(userSeq, name) < 0 {
-				userSeq.Content = append(userSeq.Content, def)
-				added = append(added, name)
-			}
-		}
-	} else {
-		for _, name := range names {
-			di := indexOfService(defSeq, name)
-			if di < 0 {
-				return nil, nil, nil, fmt.Errorf("'%s' is not a default service; reset only restores services built into sda", name)
-			}
-			if ui := indexOfService(userSeq, name); ui >= 0 {
-				userSeq.Content[ui] = defSeq.Content[di]
-				restored = append(restored, name)
-			} else {
-				userSeq.Content = append(userSeq.Content, defSeq.Content[di])
-				added = append(added, name)
-			}
-		}
-	}
-
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(userDoc); err != nil {
-		return nil, nil, nil, fmt.Errorf("Failed to encode config: %v", err)
-	}
-	if err := enc.Close(); err != nil {
-		return nil, nil, nil, fmt.Errorf("Failed to encode config: %v", err)
-	}
-	out = buf.Bytes()
-	if _, _, err := parseConfig(out); err != nil {
-		return nil, nil, nil, fmt.Errorf("merged config does not parse: %v", err)
-	}
-	if bytes.Contains(userYAML, []byte("\r\n")) {
-		out = bytes.ReplaceAll(out, []byte("\n"), []byte("\r\n"))
-	}
-	return out, added, restored, nil
-}
-
-// parseYAMLDoc parses data into a document node holding a mapping. An empty
-// file yields an empty mapping.
-func parseYAMLDoc(data []byte) (*yaml.Node, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, err
-	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("top level must be a mapping")
-	}
-	return &doc, nil
-}
-
-// servicesNode returns the sequence under the top-level services key,
-// creating an empty one when create is set and the key is missing or null.
-func servicesNode(doc *yaml.Node, create bool) (*yaml.Node, error) {
-	root := doc.Content[0]
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value != "services" {
-			continue
-		}
-		v := root.Content[i+1]
-		if v.Kind == yaml.SequenceNode {
-			return v, nil
-		}
-		if create && v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
-			*v = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-			return v, nil
-		}
-		return nil, fmt.Errorf("services must be a list")
-	}
-	if !create {
-		return nil, fmt.Errorf("no services list")
-	}
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "services"}, seq)
-	return seq, nil
-}
-
-func serviceNodeName(n *yaml.Node) string {
-	if n.Kind != yaml.MappingNode {
-		return ""
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == "name" {
-			return n.Content[i+1].Value
-		}
-	}
-	return ""
-}
-
-func indexOfService(seq *yaml.Node, name string) int {
-	for i, n := range seq.Content {
-		if serviceNodeName(n) == name {
-			return i
-		}
-	}
-	return -1
+	return append(s, v)
 }
