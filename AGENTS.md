@@ -18,7 +18,7 @@ The tool is intended for local development to avoid repetitive `docker run` comm
 
 ## Key Technologies
 
-* **Language:** Go (1.25.5)
+* **Language:** Go (1.27)
 * **CLI Framework:** [Cobra](https://github.com/spf13/cobra)
 * **Configuration:** [Viper](https://github.com/spf13/viper)
 * **Container Runtime:** Docker CLI, invoked via `os/exec` (no Docker SDK dependency - sda is a thin wrapper and assumes `docker` is already installed)
@@ -118,7 +118,7 @@ Located in `test/` and `internal/*/`:
 
 ### Prerequisites
 
-* Go 1.25.5 (see `go.mod`)
+* Go 1.27 (see `go.mod`)
 * Docker CLI ≥ 23.0 (running) - sda shells out to `docker`, it does not vendor a Docker SDK
 * Docker Compose v2 plugin (`docker compose`), for compose services
 * `task` (optional, for convenience)

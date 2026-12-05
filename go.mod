@@ -1,6 +1,6 @@
 module github.com/stefanjarina/sda
 
-go 1.25.5
+go 1.27
 
 require (
 	github.com/erikgeiser/promptkit v0.11.0

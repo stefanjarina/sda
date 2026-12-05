@@ -5,6 +5,10 @@ version: '3'
 vars:
   APP_NAME:
     sh: '{{ if eq OS "windows" }}echo sda.exe{{ else }}echo sda{{ end }}'
+  # Version stamped into the binary. On a GitHub tag build use the tag name;
+  # everywhere else (local builds, branch/manual CI runs) ask git.
+  GIT_TAG:
+    sh: '{{ if eq .GITHUB_REF_TYPE "tag" }}echo {{.GITHUB_REF_NAME}}{{ else }}git describe --tags --always --dirty{{ end }}'
   PUBLISH_DIR: publish
   DOCS_DIR: docs
   ACT_SHARED_VARS: --secret-file .act/my.secrets --artifact-server-path {{.TASK_DIR | toSlash }}/.act/artifacts/
@@ -20,7 +24,7 @@ tasks:
     desc: Build application
     cmds:
       - echo "Building {{.APP_NAME}}..."
-      - go build -ldflags "-X github.com/stefanjarina/sda/cmd.GitTag=$(git describe --tags --always --dirty)" -o {{.PUBLISH_DIR}}/{{.APP_NAME}} main.go
+      - go build -ldflags "-X github.com/stefanjarina/sda/cmd.GitTag={{.GIT_TAG}}" -o {{.PUBLISH_DIR}}/{{.APP_NAME}} main.go
 
   runb:
     desc: Build and run application
@@ -77,10 +81,11 @@ tasks:
   build-platform:
     internal: true
     cmds:
-      - go build -ldflags "-s -w -X github.com/stefanjarina/sda/cmd.GitTag=$GITHUB_REF_NAME" -o {{.OUTPUT}} main.go
+      - go build -ldflags "-s -w -X github.com/stefanjarina/sda/cmd.GitTag={{.GIT_TAG}}" -o {{.OUTPUT}} main.go
     env:
       GOOS: '{{.GOOS}}'
       GOARCH: '{{.GOARCH}}'
+      CGO_ENABLED: '0'
 
   vet:
     desc: Run go vet
