@@ -353,3 +353,23 @@ func TestParseVolumeFlagInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateConfirmMessage(t *testing.T) {
+	tests := []struct {
+		name                     string
+		recreating, removeVolume bool
+		want                     string
+	}{
+		{name: "fresh create", want: "Proceed? (Y/n): "},
+		{name: "fresh create ignores volumes", removeVolume: true, want: "Proceed? (Y/n): "},
+		{name: "recreate", recreating: true, want: "Recreate service 'postgres'? (Y/n): "},
+		{name: "recreate with volumes", recreating: true, removeVolume: true, want: "Recreate service 'postgres'? This will remove all data. (Y/n): "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := createConfirmMessage("postgres", tt.recreating, tt.removeVolume); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
