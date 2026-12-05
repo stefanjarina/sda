@@ -23,8 +23,9 @@ func newShowCmd() *cobra.Command {
 		Long: `Show a service: description, project, state, folder, local files, its members
 (containers, health, image, ports) and its endpoints. A catalog service that is
 not installed is described from the catalog.`,
-		Args: cobra.ExactArgs(1),
-		RunE: runShow,
+		Args:              cobra.ExactArgs(1),
+		RunE:              runShow,
+		ValidArgsFunction: serviceCompletion{}.complete,
 	}
 	cmd.Flags().StringP("password", "p", "", "Password to render the endpoints with")
 	return cmd

@@ -52,7 +52,8 @@ by several services, entry member names shared by several services, projects
 whose folder was deleted, and folders in services/ that are not services.
 
 Exits 1 when there are errors; warnings alone exit 0.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: serviceCompletion{}.complete,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := os.Stat(cfgFile); errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("Config file not found: %s", cfgFile)

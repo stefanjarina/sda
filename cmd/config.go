@@ -75,9 +75,10 @@ func unknownCatalogError(store *config.Store, name string) error {
 
 func newConfigPathCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "path [service]",
-		Short: "Print the path of the global sda.yaml or of a service folder",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "path [service]",
+		Short:             "Print the path of the global sda.yaml or of a service folder",
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: serviceCompletion{}.complete,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := cfgFile
 			if len(args) == 1 {
@@ -114,8 +115,9 @@ Windows, vi elsewhere), then validate what was edited.
   sda config edit <service> --env    services/<service>/override.env
 
 A catalog service that is not installed is installed first.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: runConfigEdit,
+		Args:              cobra.MaximumNArgs(1),
+		RunE:              runConfigEdit,
+		ValidArgsFunction: serviceCompletion{withCatalog: true}.complete,
 	}
 	cmd.Flags().Bool("meta", false, "Edit the service's sda.yaml (metadata), created if absent")
 	cmd.Flags().Bool("env", false, "Edit the service's override.env (saved variables), created if absent")

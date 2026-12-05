@@ -17,8 +17,9 @@ func newConnectCmd() *cobra.Command {
 		Long: `Run the service's client inside its container (e.g. psql, redis-cli), or open
 its web UI in the browser with --web (or when it only has a web UI). Without a
 member, the first connect entry of the service's sda.yaml is used.`,
-		Args: cobra.RangeArgs(1, 2),
-		RunE: runConnect,
+		Args:              cobra.RangeArgs(1, 2),
+		RunE:              runConnect,
+		ValidArgsFunction: serviceCompletion{state: stateRunning, next: memberArg}.complete,
 	}
 	cmd.Flags().BoolP("web", "w", false, "Open the web UI in the browser")
 	cmd.Flags().StringP("password", "p", "", "Password to render the command / URL with")

@@ -41,6 +41,11 @@ tools) as Docker Compose stacks, one folder per service in the config directory.
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			commandStarted = true
+			// Completion scripts and TAB requests need no config (and must
+			// not create one): completion functions load it themselves.
+			if isCompletionCmd(cmd) {
+				return nil
+			}
 			return loadApp()
 		},
 	}
@@ -80,6 +85,8 @@ func Execute() {
 // execute runs root with args and returns the exit code, reporting any error.
 func execute(root *cobra.Command, args []string) int {
 	commandStarted = false
+	completing = false
+	completionLine = args
 	app = nil
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
@@ -135,6 +142,12 @@ func loadApp() error {
 	if err := initializeConfig(); err != nil {
 		return err
 	}
+	return loadState()
+}
+
+// loadState loads the existing global file, discovers the services and
+// opens the catalog store into app.
+func loadState() error {
 	g, unknown, err := config.LoadGlobal(cfgFile)
 	if err != nil {
 		return fmt.Errorf("Failed to read config %v (sda config validate)", err)
@@ -188,7 +201,7 @@ func (a *appState) engine() (*compose.Engine, error) {
 // about something wrong in this invocation; JSON mode keeps stderr for
 // errors and compose's own output).
 func warnf(format string, args ...any) {
-	if utils.JSONMode() {
+	if utils.JSONMode() || completing {
 		return
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "warning: "+format+"\n", args...)

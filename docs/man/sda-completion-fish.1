@@ -1,0 +1,56 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-completion-fish - Generate the autocompletion script for fish
+
+
+.SH SYNOPSIS
+\fBsda completion fish [flags]\fP
+
+
+.SH DESCRIPTION
+Generate the autocompletion script for the fish shell.
+
+.PP
+To load completions in your current shell session:
+
+.EX
+sda completion fish | source
+.EE
+
+.PP
+To load completions for every new session, execute once:
+
+.EX
+sda completion fish > ~/.config/fish/completions/sda.fish
+.EE
+
+.PP
+You will need to start a new shell for this setup to take effect.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for fish
+
+.PP
+\fB--no-descriptions\fP[=false]
+	disable completion descriptions
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-completion(1)\fP

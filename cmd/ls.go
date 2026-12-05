@@ -64,8 +64,9 @@ func newLsCmd() *cobra.Command {
 
 A project whose service folder was deleted is shown as "(folder removed)";
 remove it with 'sda rm <name>'.`,
-		Args: cobra.NoArgs,
-		RunE: runLs,
+		Args:              cobra.NoArgs,
+		RunE:              runLs,
+		ValidArgsFunction: cobra.NoFileCompletions,
 	}
 	f := cmd.Flags()
 	f.BoolP("available", "a", false, "List every installed service")

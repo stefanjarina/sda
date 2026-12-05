@@ -22,6 +22,7 @@ var outputFormats = []string{"table", "json"}
 // Invalid values are rejected by cobra at flag-parse time.
 func addFormatFlag(cmd *cobra.Command) {
 	cmd.Flags().VarP(utils.NewEnum(outputFormats, "table"), "format", "f", "Output format: table, json")
+	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions(outputFormats, cobra.ShellCompDirectiveNoFileComp))
 }
 
 // applyFormatFlag switches the global JSON mode on when --format json is

@@ -64,6 +64,10 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
   `exec` keeps the `stdioIsTerminal` seam (`-T` when not a terminal) and passes the exit code through
 * `forward.go` - `forward`, `forward ls`, `forward rm` (helper containers publishing an internal
   member's port on 127.0.0.1)
+* `completion.go` - `ValidArgsFunction`s for cobra's `completion` / `__complete`:
+  `serviceCompletion{state, withCatalog, withOrphans, next}` (services filtered by stack state,
+  then members / endpoints); loads the config itself via `completionApp()` (no first-run setup,
+  `warnf` silenced); the root `PersistentPreRunE` skips `loadApp` for completion commands
 * `eject.go` - print / write the resolved compose file (`docker compose config`)
 * `config.go` - `config path`, `config edit` (`runEditor` seam); its own `PersistentPreRunE` only
   resolves the path, so `config *` works on a broken config
@@ -297,8 +301,10 @@ st, err := e.StackOf(p.Name)
 3. Get the engine via `prepareService` / `app.engine()` (never `compose.New` directly) and prompts
    via `confirm` / `confirmOrCancel`
 4. Return errors instead of exiting
-5. Add tests through `newHarness(t)`
-6. Regenerate docs: `task docs`
+5. Set `ValidArgsFunction` (see `completion.go`; `cobra.NoFileCompletions` when it takes no
+   arguments) and add a case to `cmd/completion_test.go`
+6. Add tests through `newHarness(t)`
+7. Regenerate docs: `task docs`
 
 ### Adding a New Engine Operation
 

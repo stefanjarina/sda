@@ -18,6 +18,7 @@ tools) as Docker Compose stacks, one folder per service in the config directory.
 
 ### SEE ALSO
 
+* [sda completion](sda_completion.md)	 - Generate the autocompletion script for the specified shell
 * [sda config](sda_config.md)	 - Inspect, edit, validate and upgrade the configuration
 * [sda connect](sda_connect.md)	 - Open a client shell (or the web UI) of a service
 * [sda eject](sda_eject.md)	 - Print the fully resolved compose file of a service

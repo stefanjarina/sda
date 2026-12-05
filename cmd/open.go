@@ -16,8 +16,9 @@ func newOpenCmd() *cobra.Command {
 		Long: `Open a running service in the browser. Without an endpoint: its web UI (as
 'sda connect --web'), else its first http(s) endpoint. With an endpoint: that
 endpoint's URL, which must be http:// or https://.`,
-		Args: cobra.RangeArgs(1, 2),
-		RunE: runOpen,
+		Args:              cobra.RangeArgs(1, 2),
+		RunE:              runOpen,
+		ValidArgsFunction: serviceCompletion{state: stateRunning, next: endpointArg(true)}.complete,
 	}
 	cmd.Flags().StringP("password", "p", "", "Password to render the URL with")
 	return cmd

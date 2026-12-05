@@ -14,8 +14,9 @@ func newLogsCmd() *cobra.Command {
 		Short: "Show the logs of a service",
 		Long: `Show the logs of a service (docker compose logs): every member, prefixed with
 its name, or only the given member. The output is a raw stream, also with --json.`,
-		Args: cobra.RangeArgs(1, 2),
-		RunE: runLogs,
+		Args:              cobra.RangeArgs(1, 2),
+		RunE:              runLogs,
+		ValidArgsFunction: serviceCompletion{state: stateCreated, next: memberArg}.complete,
 	}
 	cmd.Flags().BoolP("follow", "f", false, "Follow log output")
 	cmd.Flags().Int("tail", 100, "Number of lines to show from the end of the logs (-1 = all)")

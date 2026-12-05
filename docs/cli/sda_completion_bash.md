@@ -1,0 +1,51 @@
+## sda completion bash
+
+Generate the autocompletion script for bash
+
+### Synopsis
+
+Generate the autocompletion script for the bash shell.
+
+This script depends on the 'bash-completion' package.
+If it is not installed already, you can install it via your OS's package manager.
+
+To load completions in your current shell session:
+
+	source <(sda completion bash)
+
+To load completions for every new session, execute once:
+
+#### Linux:
+
+	sda completion bash > /etc/bash_completion.d/sda
+
+#### macOS:
+
+	sda completion bash > $(brew --prefix)/etc/bash_completion.d/sda
+
+You will need to start a new shell for this setup to take effect.
+
+
+```
+sda completion bash
+```
+
+### Options
+
+```
+  -h, --help              help for bash
+      --no-descriptions   disable completion descriptions
+```
+
+### Options inherited from parent commands
+
+```
+      --config string   global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+      --json            output as json
+  -y, --yes             answer yes to all questions
+```
+
+### SEE ALSO
+
+* [sda completion](sda_completion.md)	 - Generate the autocompletion script for the specified shell
+

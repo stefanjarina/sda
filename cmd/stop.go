@@ -15,8 +15,9 @@ func newStopCmd() *cobra.Command {
 		Short: "Stop a running service",
 		Long: `Stop the containers of a service (docker compose stop), keeping them and their
 data. Port forwards of the service are removed.`,
-		Args: bulkOrExactArgs,
-		RunE: runStop,
+		Args:              bulkOrExactArgs,
+		RunE:              runStop,
+		ValidArgsFunction: serviceCompletion{state: stateRunning}.complete,
 	}
 	addBulkFlags(cmd, "Stop")
 	return cmd
