@@ -391,6 +391,9 @@ func TestBulk(t *testing.T) {
 	h.run("start", "--running").expect(t, 1).errContains(t, "cannot use --running with start")
 	h.run("stop", "--stopped").expect(t, 1).errContains(t, "cannot use --stopped with stop")
 	h.run("restart", "--stopped").expect(t, 1).errContains(t, "cannot use --stopped with restart")
+	if help := h.run("restart", "--help").ok(t); strings.Contains(help.stdout, "--stopped") {
+		t.Errorf("restart --help lists --stopped:\n%s", help.stdout)
+	}
 	h.run("start", "--all", "--running").expect(t, 1).errContains(t, "only one of")
 	h.run("start", "postgres", "--all").expect(t, 1).errContains(t, "cannot specify a service name")
 	h.run("update", "--stopped").expect(t, 1).errContains(t, "unknown flag")

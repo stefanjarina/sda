@@ -18,6 +18,9 @@ func newRestartCmd() *cobra.Command {
 		RunE:  runRestart,
 	}
 	addBulkFlags(cmd, "Restart")
+	// --stopped stays registered so it fails with a hint to use start, but
+	// is not offered in the help.
+	_ = cmd.Flags().MarkHidden("stopped")
 	return cmd
 }
 
