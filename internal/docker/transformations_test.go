@@ -87,18 +87,21 @@ func TestParsePorts(t *testing.T) {
 		{
 			name:     "no ports",
 			input:    "",
-			expected: nil,
+			expected: []string{},
 		},
 		{
 			name:     "exposed but not published",
 			input:    "5432/tcp",
-			expected: nil,
+			expected: []string{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parsePorts(tt.input)
+			if result == nil {
+				t.Fatal("parsePorts returned nil; want a non-nil slice so JSON output is []")
+			}
 			if len(result) != len(tt.expected) {
 				t.Fatalf("Expected %d ports, got %d (%v)", len(tt.expected), len(result), result)
 			}

@@ -55,6 +55,24 @@ func selectListMode(available, created, running, stopped, compose bool) (listMod
 	}
 }
 
+// outputFormats are the values accepted by the --format flag.
+var outputFormats = []string{"table", "json"}
+
+// addFormatFlag registers a validated --format flag (table|json) on cmd.
+// Invalid values are rejected by cobra at flag-parse time.
+func addFormatFlag(cmd *cobra.Command) {
+	cmd.Flags().Var(utils.NewEnum(outputFormats, "table"), "format", "Output format: table, json")
+}
+
+// applyFormatFlag switches the global JSON mode on when --format json is
+// given, so errors and messages are emitted as JSON just like with --json.
+// Call it first thing in the command's Run.
+func applyFormatFlag(cmd *cobra.Command) {
+	if wantsJSON(cmd) {
+		viper.Set("json", true)
+	}
+}
+
 func wantsJSON(cmd *cobra.Command) bool {
 	if viper.GetBool("json") {
 		return true
