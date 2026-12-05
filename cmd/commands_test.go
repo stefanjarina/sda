@@ -391,7 +391,7 @@ func TestBulk(t *testing.T) {
 	}
 
 	// start --running reaches partial stacks (their stopped members start);
-	// stop --stopped covers stopped and created ones. Both are valid (spec 03).
+	// stop --stopped covers stopped and created ones. Both are valid.
 	h.run("start", "--running", "-y").ok(t).contains(t, "Service 'postgres' started", "Service 'stack' started")
 	if !h.fake.Called("sda-stack", "start") {
 		t.Errorf("calls = %v", h.fake.Commands())

@@ -1,6 +1,6 @@
 // Package compose drives `docker compose` for sda v2: every lifecycle
-// operation of a service is a compose invocation built from its folder
-// (see spec/02-compose-engine.md). Every process goes through the Runner
+// operation of a service is a compose invocation built from its folder.
+// Every process goes through the Runner
 // seam, so tests use dockertest.FakeRunner.
 package compose
 

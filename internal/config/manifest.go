@@ -61,7 +61,7 @@ func LoadManifest(configDir string) (*Manifest, error) {
 }
 
 // State is a service's relation between the catalog (C), the manifest (M)
-// and the disk (D). See spec 01 › Per-service state.
+// and the disk (D).
 type State string
 
 const (

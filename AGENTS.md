@@ -7,9 +7,8 @@ queues, whole stacks such as Supabase) with Docker Compose. Every service is a f
 `compose.yaml` plus optional sda metadata; sda ships a catalog of ready-made service folders and
 manages them with short, consistent commands (`sda up postgres`, `sda url postgres`, ...).
 
-The v2 design (compose-only) is specified in `spec/` (`00-background.md` ... `05-implementation.md`).
-The spec is the source of truth for behaviour, messages and decisions (`D<n>`); this file is the
-map of the code.
+Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, golden files in
+`cmd/testdata/`) and documented for users in `README.md`; this file is the map of the code.
 
 ## Key Features
 
@@ -96,7 +95,7 @@ map of the code.
   `services/supabase/` is the multi-member stack, upstream's files with the adaptations listed
   in its `compose.yaml` header
 * `default-sda.yaml` - the default global config
-* `conventions_test.go` - rules every shipped service must follow (see `spec/04-catalog.md`),
+* `conventions_test.go` - rules every shipped service must follow (see *Adding a Catalog Service*),
   plus `TestCatalogTemplatesRender` (every template renders against the default model)
 * `readme_test.go` - the service table in `README.md` (between the `catalog:start` / `catalog:end`
   markers) must match the catalog; `-update` rewrites it
@@ -187,7 +186,7 @@ materialized only when neither the global `sda.yaml` nor `catalog.lock.json` exi
 
 ## Configuration
 
-Full reference: `spec/01-configuration.md`.
+User-facing reference: `README.md` (*Configuration*, *Customizing a service*, *Catalog upgrades*).
 
 ```text
 ~/.config/sda/                   # config directory = directory of the --config file
@@ -211,7 +210,8 @@ Full reference: `spec/01-configuration.md`.
 
 ## Command Reference
 
-Full behaviour, messages and JSON shapes: `spec/03-commands.md`.
+Full behaviour: `README.md` (*Usage*) and `sda <command> --help`; exact messages and JSON shapes are
+asserted in `cmd/commands_test.go`.
 
 ```bash
 sda up [service]          # no service: same as ls -a
@@ -248,7 +248,7 @@ Global flags: `--config <file>`, `--json`, `-y/--yes`.
 `{"error": ...}` document on stdout in JSON mode) and returns exit code 1. Return `errReported`
 when the command already printed its own failure output (bulk JSON documents).
 
-**Output streams (D26):** stdout carries the command's result including informational lines;
+**Output streams:** stdout carries the command's result including informational lines;
 stderr only errors and warnings about something wrong or degraded in this invocation. A
 successful command on a healthy config writes nothing to stderr (tests assert this with
 `result.ok`). Warnings go through `warnf` (text mode only).
@@ -277,7 +277,7 @@ st, err := e.StackOf(p.Name)
 
 * Standard Go formatting (`gofmt`)
 * No emojis in code (only in output where appropriate, e.g. status icons)
-* Clear, descriptive error messages, matching the wording quoted in `spec/03-commands.md`
+* Clear, descriptive error messages, matching the wording the `cmd` tests assert
 
 ### Status Icons (`ls`)
 

@@ -325,7 +325,7 @@ func (r result) expect(t *testing.T, code int) result {
 	return r
 }
 
-// ok expects exit 0 and nothing on stderr (D26).
+// ok expects exit 0 and nothing on stderr.
 func (r result) ok(t *testing.T) result {
 	t.Helper()
 	r.expect(t, 0)

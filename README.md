@@ -369,7 +369,7 @@ Generated from the catalog's `sda.yaml` and `compose.yaml` files (host ports are
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the code map and [spec/](spec/) for the design.
+See [AGENTS.md](AGENTS.md) for the code map.
 
 ```bash
 task build              # publish/sda(.exe)

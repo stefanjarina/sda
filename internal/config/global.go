@@ -11,7 +11,7 @@ import (
 // GlobalFileName is the global settings file in the config directory.
 const GlobalFileName = "sda.yaml"
 
-// Port conflict strategies (see spec 02 › Ports).
+// Port conflict strategies for host ports that are already taken.
 const (
 	PortConflictFail      = "fail"
 	PortConflictIncrement = "increment"

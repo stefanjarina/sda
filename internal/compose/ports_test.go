@@ -184,7 +184,7 @@ func TestResolvePortsNotRemappable(t *testing.T) {
 }
 
 // A fixed clash aborts before anything is remapped, so the error lists the
-// remappable clashes too (spec: fail lists every clash).
+// remappable clashes too (fail lists every clash).
 func TestResolvePortsFixedClashListsEveryClash(t *testing.T) {
 	e := newEnv(t)
 	p := e.prepare("postgres", nil)

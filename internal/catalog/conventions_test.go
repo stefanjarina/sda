@@ -1,6 +1,6 @@
 package catalog_test
 
-// Catalog conventions (spec 04 › Conventions for shipped services), checked
+// Catalog conventions (AGENTS.md › Adding a Catalog Service), checked
 // for every shipped service without Docker: compose.yaml is parsed with
 // go.yaml.in/yaml/v3, sda.yaml with the config decoder, and every template is
 // rendered against the ports the compose file publishes by default.

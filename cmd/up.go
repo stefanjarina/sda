@@ -311,7 +311,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// upMessage is the outcome line of up (spec 03 › up).
+// upMessage is the outcome line of up.
 func upMessage(name string, before *compose.Stack, res upResult, noStart bool) string {
 	recreated := ""
 	if len(res.Recreated) > 0 {

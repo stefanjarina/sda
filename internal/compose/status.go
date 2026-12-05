@@ -16,7 +16,7 @@ const (
 	LabelOneOff  = "com.docker.compose.oneoff"
 )
 
-// Stack states (spec 02 › Status model).
+// Stack states.
 const (
 	StateRunning    = "running"
 	StatePartial    = "partial"

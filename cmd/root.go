@@ -114,7 +114,7 @@ func configDir() string {
 }
 
 // initializeConfig creates the config directory on first run, silently
-// (D26): the default global file and every catalog service.
+// (nothing is printed): the default global file and every catalog service.
 func initializeConfig() error {
 	if err := os.MkdirAll(configDir(), 0700); err != nil {
 		return fmt.Errorf("Error creating config directory: %v", err)
@@ -184,7 +184,7 @@ func (a *appState) engine() (*compose.Engine, error) {
 	return a.eng, nil
 }
 
-// warnf prints a warning on stderr, in text mode only (D26: warnings are
+// warnf prints a warning on stderr, in text mode only (warnings are
 // about something wrong in this invocation; JSON mode keeps stderr for
 // errors and compose's own output).
 func warnf(format string, args ...any) {

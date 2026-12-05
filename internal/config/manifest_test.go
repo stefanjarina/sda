@@ -196,7 +196,7 @@ func TestInitializeRecreatesMissingGlobalOnly(t *testing.T) {
 	}
 }
 
-// Every row of the table in spec 01 › Per-service state.
+// Every state, including dropped.
 func TestStates(t *testing.T) {
 	dir := installV1(t)
 	writeFiles(t, dir, map[string]string{"services/myapp/compose.yaml": "services: {app: {}}\n"})
