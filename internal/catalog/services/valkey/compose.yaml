@@ -1,0 +1,12 @@
+# Valkey: In-memory key-value store, Redis fork.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  valkey:
+    image: valkey/valkey:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_6379:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

@@ -1,4 +1,5 @@
-# Redis, in-memory only (no volume): data is gone when the container is removed.
+# Redis: In-memory key-value store.
+# In-memory only (no volume): data is gone when the container is removed.
 services:
   redis:
     image: redis:${SDA_VERSION:-latest}

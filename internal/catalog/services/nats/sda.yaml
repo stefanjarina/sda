@@ -1,0 +1,7 @@
+name: NATS
+description: Messaging system with JetStream
+category: messaging
+connect:
+  - web: 'http://{{.HOST}}:{{port 8222}}'
+endpoints:
+  - url: 'nats://{{.HOST}}:{{port 4222}}'

@@ -1,0 +1,17 @@
+# etcd: Distributed key-value store.
+services:
+  etcd:
+    image: gcr.io/etcd-development/etcd:${SDA_VERSION:-v3.7.2}
+    command: ["/usr/local/bin/etcd", "--name", "sda", "--data-dir", "/etcd-data", "--listen-client-urls", "http://0.0.0.0:2379", "--advertise-client-urls", "http://localhost:2379"]
+    ports:
+      - "${SDA_PORT_2379:-2379}:2379"
+    volumes:
+      - data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

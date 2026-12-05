@@ -1,0 +1,15 @@
+# Keycloak: Identity and access management (dev mode).
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:${SDA_VERSION:-latest}
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_8080:-8180}:8080"
+    volumes:
+      - data:/opt/keycloak/data
+
+volumes:
+  data:

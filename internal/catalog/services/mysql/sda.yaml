@@ -1,0 +1,7 @@
+name: MySQL
+description: Relational database
+category: sql
+connect:
+  - cli: mysql -uroot -p'{{.PASSWORD}}'
+endpoints:
+  - url: 'mysql://root:{{.PASSWORD}}@{{.HOST}}:{{port 3306}}'

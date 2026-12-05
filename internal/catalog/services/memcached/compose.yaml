@@ -1,0 +1,7 @@
+# Memcached: In-memory cache.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  memcached:
+    image: memcached:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_11211:-11211}:11211"

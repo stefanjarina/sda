@@ -1,0 +1,7 @@
+name: MongoDB
+description: Document database
+category: document
+connect:
+  - cli: mongosh -u admin -p '{{.PASSWORD}}'
+endpoints:
+  - url: 'mongodb://admin:{{.PASSWORD}}@{{.HOST}}:{{port 27017}}'

@@ -1,0 +1,7 @@
+name: Qdrant
+description: Vector database
+category: search
+connect:
+  - web: 'http://{{.HOST}}:{{port 6333}}/dashboard'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 6333}}'

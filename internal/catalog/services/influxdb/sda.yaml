@@ -1,0 +1,7 @@
+name: InfluxDB
+description: Time-series database
+category: analytics
+connect:
+  - web: 'http://{{.HOST}}:{{port 8086}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8086}}'

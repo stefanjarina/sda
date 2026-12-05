@@ -1,0 +1,9 @@
+# NATS: Messaging system with JetStream.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  nats:
+    image: nats:${SDA_VERSION:-latest}
+    command: ["--jetstream", "--http_port", "8222"]
+    ports:
+      - "${SDA_PORT_4222:-4222}:4222"
+      - "${SDA_PORT_8222:-8222}:8222"

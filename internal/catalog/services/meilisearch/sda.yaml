@@ -1,0 +1,7 @@
+name: Meilisearch
+description: Search engine
+category: search
+connect:
+  - web: 'http://{{.HOST}}:{{port 7700}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 7700}}'

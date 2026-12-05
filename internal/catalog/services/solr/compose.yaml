@@ -1,0 +1,16 @@
+# Solr: Search platform.
+services:
+  solr:
+    image: solr:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_8983:-8983}:8983"
+    volumes:
+      - data:/var/solr
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8983/solr/admin/info/system"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

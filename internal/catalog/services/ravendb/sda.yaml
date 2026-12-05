@@ -1,0 +1,8 @@
+name: Ravendb
+description: Document database
+category: document
+connect:
+  - cli: /usr/lib/ravendb/server/rvn admin-channel
+    web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8080}}'

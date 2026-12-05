@@ -1,5 +1,6 @@
-# PostgreSQL. Data lives in /var/lib/postgresql, the layout of Postgres 18+ images; with
-# SDA_VERSION 17 or older the data lands in an anonymous volume, because those images use
+# PostgreSQL: Relational database.
+# Data lives in /var/lib/postgresql, the layout of Postgres 18+ images; with SDA_VERSION 17 or
+# older the data lands in an anonymous volume, because those images use
 # /var/lib/postgresql/data.
 services:
   postgres:

@@ -1,0 +1,5 @@
+name: Aerospike
+description: Key-value and document database
+category: wide-column
+endpoints:
+  - url: '{{.HOST}}:{{port 3000}}'

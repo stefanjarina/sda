@@ -1,0 +1,7 @@
+name: Mailpit
+description: SMTP mail catcher with web UI
+category: tools
+connect:
+  - web: 'http://{{.HOST}}:{{port 8025}}'
+endpoints:
+  - url: 'smtp://{{.HOST}}:{{port 1025}}'

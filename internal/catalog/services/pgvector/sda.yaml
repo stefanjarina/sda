@@ -1,0 +1,7 @@
+name: PostgreSQL + pgvector
+description: PostgreSQL with the pgvector extension
+category: sql
+connect:
+  - cli: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
+endpoints:
+  - url: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'

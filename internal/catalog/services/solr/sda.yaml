@@ -1,0 +1,7 @@
+name: Solr
+description: Search platform
+category: search
+connect:
+  - web: 'http://{{.HOST}}:{{port 8983}}/solr/'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8983}}/solr'

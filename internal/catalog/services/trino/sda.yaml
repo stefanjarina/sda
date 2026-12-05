@@ -1,0 +1,8 @@
+name: Trino
+description: Distributed SQL query engine
+category: analytics
+connect:
+  - cli: trino
+    web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8080}}'

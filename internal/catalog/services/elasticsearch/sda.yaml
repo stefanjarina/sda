@@ -1,0 +1,7 @@
+name: Elasticsearch
+description: Search and analytics engine (security disabled)
+category: search
+connect:
+  - cli: bin/elasticsearch-sql-cli
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 9200}}'

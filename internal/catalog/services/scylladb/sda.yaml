@@ -1,0 +1,7 @@
+name: ScyllaDB
+description: Cassandra-compatible wide-column database
+category: wide-column
+connect:
+  - cli: cqlsh
+endpoints:
+  - url: '{{.HOST}}:{{port 9042}}'

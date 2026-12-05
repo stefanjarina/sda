@@ -1,0 +1,18 @@
+# CockroachDB: Distributed SQL database (single node, insecure).
+services:
+  cockroachdb:
+    image: cockroachdb/cockroach:${SDA_VERSION:-latest}
+    command: ["start-single-node", "--insecure"]
+    ports:
+      - "${SDA_PORT_26257:-26257}:26257"
+      - "${SDA_PORT_8080:-8089}:8080"
+    volumes:
+      - data:/cockroach/cockroach-data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8080/health?ready=1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

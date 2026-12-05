@@ -1,0 +1,21 @@
+# PostgreSQL + pgvector: PostgreSQL with the pgvector extension.
+# Data lives in /var/lib/postgresql, the layout of Postgres 18+ images; with SDA_VERSION 17 or
+# older the data lands in an anonymous volume, because those images use
+# /var/lib/postgresql/data.
+services:
+  pgvector:
+    image: pgvector/pgvector:${SDA_VERSION:-pg18}
+    environment:
+      POSTGRES_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_5432:-5432}:5432"
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

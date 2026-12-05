@@ -1,0 +1,7 @@
+name: MariaDB
+description: Relational database, MySQL fork
+category: sql
+connect:
+  - cli: mariadb -uroot -p'{{.PASSWORD}}'
+endpoints:
+  - url: 'mariadb://root:{{.PASSWORD}}@{{.HOST}}:{{port 3306}}'

@@ -1,0 +1,20 @@
+# ArangoDB: Multi-model graph and document database.
+services:
+  arangodb:
+    image: arangodb:${SDA_VERSION:-latest}
+    environment:
+      ARANGO_ROOT_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_8529:-8529}:8529"
+    volumes:
+      - data:/var/lib/arangodb3
+      - apps:/var/lib/arangodb3-apps
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8529/_admin/server/availability"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:
+  apps:

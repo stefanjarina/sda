@@ -1,0 +1,17 @@
+# RethinkDB: Realtime JSON document database.
+services:
+  rethinkdb:
+    image: rethinkdb:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_8080:-8080}:8080"
+      - "${SDA_PORT_28015:-28015}:28015"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

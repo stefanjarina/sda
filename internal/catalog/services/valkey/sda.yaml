@@ -1,0 +1,7 @@
+name: Valkey
+description: In-memory key-value store, Redis fork
+category: cache
+connect:
+  - cli: valkey-cli
+endpoints:
+  - url: 'redis://{{.HOST}}:{{port 6379}}'

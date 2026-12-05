@@ -1,0 +1,7 @@
+name: Redpanda
+description: Kafka-compatible streaming platform
+category: messaging
+connect:
+  - cli: rpk cluster info
+endpoints:
+  - url: '{{.HOST}}:{{port 19092}}'

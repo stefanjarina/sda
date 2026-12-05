@@ -195,8 +195,10 @@ func TestEmbeddedCatalogMeta(t *testing.T) {
 		if len(unknown) != 0 {
 			t.Errorf("%s: unknown keys %v", name, unknown)
 		}
-		if m.Name == name || m.Description == "" || m.Category == "" {
-			t.Errorf("%s: name, description and category must be set: %+v", name, m)
+		// The display name may equal the folder name (etcd); that the key is
+		// set is checked by the catalog convention tests.
+		if m.Description == "" || m.Category == "" {
+			t.Errorf("%s: description and category must be set: %+v", name, m)
 		}
 		if err := m.Validate(); err != nil {
 			t.Errorf("%s: %v", name, err)

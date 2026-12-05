@@ -1,0 +1,7 @@
+# Dynamodb: Amazon DynamoDB local.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_8000:-8000}:8000"

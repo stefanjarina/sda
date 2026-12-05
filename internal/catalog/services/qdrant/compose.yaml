@@ -1,0 +1,12 @@
+# Qdrant: Vector database.
+services:
+  qdrant:
+    image: qdrant/qdrant:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_6333:-6333}:6333"
+      - "${SDA_PORT_6334:-6334}:6334"
+    volumes:
+      - data:/qdrant/storage
+
+volumes:
+  data:

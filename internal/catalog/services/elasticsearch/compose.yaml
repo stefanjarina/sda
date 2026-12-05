@@ -1,0 +1,21 @@
+# Elasticsearch: Search and analytics engine (security disabled).
+services:
+  elasticsearch:
+    image: elasticsearch:${SDA_VERSION:-9.5.3}
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "${SDA_PORT_9200:-9200}:9200"
+      - "${SDA_PORT_9300:-9300}:9300"
+    volumes:
+      - data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=1s"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

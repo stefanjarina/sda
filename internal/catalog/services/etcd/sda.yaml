@@ -1,0 +1,7 @@
+name: etcd
+description: Distributed key-value store
+category: cache
+connect:
+  - cli: etcdctl endpoint status --write-out=table
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 2379}}'

@@ -1,0 +1,7 @@
+name: Redis Persistent
+description: Redis with append-only persistence
+category: cache
+connect:
+  - cli: redis-cli
+endpoints:
+  - url: 'redis://{{.HOST}}:{{port 6379}}'
