@@ -62,7 +62,11 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, "--volume", fmt.Sprintf("%s:%s", source, v.Target))
+		mount := fmt.Sprintf("%s:%s", source, v.Target)
+		if v.Options != "" {
+			mount += ":" + v.Options
+		}
+		args = append(args, "--volume", mount)
 	}
 
 	for _, p := range service.Docker.PortMappings {

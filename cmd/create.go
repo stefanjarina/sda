@@ -83,13 +83,13 @@ var createCmd = &cobra.Command{
 			}
 		}
 
-		if len(customVolumes) > 0 {
-			volumePattern := regexp.MustCompile(`^([^:]+):([^:]+)$`)
-			for _, volume := range customVolumes {
-				if !volumePattern.MatchString(volume) {
-					utils.ErrorAndExit(fmt.Sprintf("Invalid volume format: %s (expected SOURCE:TARGET)", volume))
-				}
+		var volumes []config.Volume
+		for _, volume := range customVolumes {
+			v, err := parseVolumeFlag(volume)
+			if err != nil {
+				utils.ErrorAndExit(err.Error())
 			}
+			volumes = append(volumes, v)
 		}
 
 		if len(customEnvVars) > 0 {
@@ -148,19 +148,7 @@ var createCmd = &cobra.Command{
 			override.Docker.PortMappings = portMappings
 		}
 
-		if len(customVolumes) > 0 {
-			var volumes []config.Volume
-			for _, volume := range customVolumes {
-				parts := strings.Split(volume, ":")
-				source := parts[0]
-				target := parts[1]
-				isNamed := !strings.HasPrefix(source, "/") && !strings.HasPrefix(source, "\\") && !strings.Contains(source, ":\\")
-				volumes = append(volumes, config.Volume{
-					Source:  source,
-					Target:  target,
-					IsNamed: isNamed,
-				})
-			}
+		if len(volumes) > 0 {
 			override.Docker.Volumes = volumes
 		}
 
@@ -278,6 +266,6 @@ func init() {
 	createCmd.Flags().Bool("volumes", false, "Also remove volumes when recreating (requires --recreate)")
 	createCmd.Flags().Bool("build", false, "Build images before starting (compose services only)")
 	createCmd.Flags().StringSlice("port", nil, "Port mapping (HOST:CONTAINER, can be specified multiple times)")
-	createCmd.Flags().StringSlice("volume", nil, "Volume mapping (SOURCE:TARGET, can be specified multiple times)")
+	createCmd.Flags().StringSlice("volume", nil, "Volume mapping (SOURCE:TARGET[:OPTIONS], e.g. data:/data:ro or C:\\data:/data, can be specified multiple times)")
 	createCmd.Flags().StringSliceP("env", "e", nil, "Environment variable (KEY=VALUE, can be specified multiple times)")
 }
