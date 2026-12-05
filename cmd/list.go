@@ -5,6 +5,7 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/docker"
@@ -35,6 +36,11 @@ var listCmd = &cobra.Command{
 		stopped, _ := cmd.Flags().GetBool("stopped")
 		compose, _ := cmd.Flags().GetBool("compose")
 		noColor, _ := cmd.Flags().GetBool("no-color")
+		if !noColor {
+			if _, noColorEnv := os.LookupEnv("NO_COLOR"); noColorEnv || (!isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd())) {
+				noColor = true
+			}
+		}
 
 		mode, err := selectListMode(available, created, running, stopped, compose)
 		if err != nil {
