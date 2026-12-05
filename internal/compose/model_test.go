@@ -90,6 +90,34 @@ func TestPublishedPortsMatchesByTarget(t *testing.T) {
 	}
 }
 
+// A variable behind a range stands for the whole range: the expanded single
+// ports must not be remapped through it (MY_RANGE=8003 would break the file).
+func TestPublishedPortsVariableRangeNotRemappable(t *testing.T) {
+	raw, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		"${MY_RANGE:-8000-8002}:8000-8002"
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		{"target": 8000, "published": "8000", "protocol": "tcp"},
+		{"target": 8001, "published": "8001", "protocol": "tcp"},
+		{"target": 8002, "published": "8002", "protocol": "tcp"}
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := compose.PublishedPorts(resolved, raw)
+	if len(ports) != 3 {
+		t.Fatalf("ports = %+v", ports)
+	}
+	for _, p := range ports {
+		if p.Remappable() {
+			t.Errorf("port %d is remappable through %s", p.Container, p.Var)
+		}
+	}
+}
+
 func TestParseShortPort(t *testing.T) {
 	tests := []struct {
 		in   string

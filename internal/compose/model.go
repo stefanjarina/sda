@@ -234,9 +234,17 @@ func PublishedPorts(resolved, raw *Model) []PublishedPort {
 			if !ok || rp.Published == "" {
 				continue
 			}
+			// A raw entry with a target range was expanded by Compose: its
+			// variable stands for the whole range, so no single port is
+			// remappable through it.
+			single := false
+			if rawPort != nil {
+				tLo, tHi, _ := portRange(rawPort.Target)
+				single = lo == hi && tLo == tHi
+			}
 			for host := lo; host <= hi; host++ {
 				pp := PublishedPort{Member: member, Container: target + host - lo, Host: host, HostIP: rp.HostIP, Protocol: protocol(rp.Protocol)}
-				if rawPort != nil && lo == hi {
+				if single {
 					pp.Var, _ = PortVariable(rawPort.Published)
 					pp.HostIPVar, _ = PortVariable(rawPort.HostIP)
 				}
