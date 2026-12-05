@@ -16,6 +16,7 @@ func newShowCmd() *cobra.Command {
 		RunE:  runShow,
 	}
 	addFormatFlag(cmd)
+	cmd.Flags().StringP("password", "p", "", "Password for the connection string (default: customPassword, then defaultPassword)")
 	return cmd
 }
 
@@ -43,6 +44,8 @@ func runShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Failed to get info for service '%s': %v", name, err)
 	}
+	password, _ := cmd.Flags().GetString("password")
+	serviceInfo.ConnectionString = connectionString(client.ServiceConnectionString(service, password))
 
 	if wantsJSON(cmd) {
 		utils.JSON(serviceInfo)
@@ -54,5 +57,8 @@ func runShow(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Ports: %v\n", serviceInfo.Ports)
 	fmt.Printf("ID: %s\n", serviceInfo.ID)
 	fmt.Printf("Container Name: %s\n", serviceInfo.ContainerName)
+	if serviceInfo.ConnectionString != "" {
+		fmt.Printf("Connection String: %s\n", serviceInfo.ConnectionString)
+	}
 	return nil
 }

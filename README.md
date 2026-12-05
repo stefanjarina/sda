@@ -103,7 +103,25 @@ sda connect mssql
 sda connect mssql -p mypassword
 # Open in browser (if supported)
 sda connect ravendb --web
+
+# Print the connection string (DSN / URL) of a created service
+sda url postgres
+# ...e.g. straight into an env var
+export DATABASE_URL=$(sda url postgres)
 ```
+
+`sda create` and `sda show` print the same connection string. It comes from the service's
+`connectionString` template in `sda.yaml`, which can use `{{.PASSWORD}}`, `{{.HOST}}`,
+`{{.PORT}}` (first mapped port), `{{port 5432}}` (host port for container port 5432) and
+`{{.NAME}}` (container name):
+
+```yaml
+  - name: postgres
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
+```
+
+Existing configs pick up the new default templates with `sda config reset <service>` (or
+add the line yourself; `sda config diff` shows what differs).
 
 ## Supported Services
 
@@ -215,7 +233,8 @@ sda connect ravendb --web
   sda network. If you change `prefix`, update `--advertise-kafka-addr` in your config.
 - **adminer** reaches every SQL service on the sda network: use the container name
   (`sda-postgres`, `sda-mysql`, ...) as the server.
-- **portainer** serves HTTPS on https://localhost:9443 with a self-signed certificate.
+- **portainer** is published over plain HTTP on http://localhost:9080 (container port 9000). Its
+  self-signed HTTPS port 9443 is not published.
 
 ## TODO
 
