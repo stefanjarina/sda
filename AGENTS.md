@@ -48,6 +48,7 @@ Defined in `cmd/` directory:
 * `logs.go` - View service logs
 * `show.go` - Show service details (Docker only)
 * `connect.go` - Connect to services (Docker only)
+* `url.go` - Print a service's rendered `connectionString` (bare string, for `$(sda url postgres)`)
 * `update.go` - Pull the latest image and recreate a service, keeping volumes (acts as `docker pull` + recreate / `docker compose pull` + `up`)
 * `config.go` - `sda config` (`path`, `edit`) plus shared helpers: `parseConfig()` decodes YAML with a private viper instance (and reports unknown keys), `ensureConfigFile()`. Its own `PersistentPreRunE` replaces the root one and only resolves the path (`resolveConfigFile()`), so these commands work on a broken `sda.yaml`
 * `config_validate.go` - `sda config validate`: collects every error/warning (`validationReport`) instead of stopping at the first
@@ -189,6 +190,8 @@ services:
     hasCliConnect: true
     cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
     hasWebConnect: false
+    # optional; printed by create, show and url (see "Connection Strings" below)
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
 
   # Compose service example
   - name: dagu
@@ -311,12 +314,24 @@ sda config reset --all         # replace the whole file with the defaults
 Host ports shared by several services are validation warnings, not errors (the defaults
 themselves share 3306, 8080, ...). `reset` always writes `sda.yaml.bak` and asks first unless `-y`.
 
+**url** - Print the service's connection string (DSN / URL)
+
+```bash
+sda url [service]
+  -p, --password PASS  # Password to render with (default: customPassword, then defaultPassword)
+```
+
+Prints only the rendered `connectionString` (or `{"name", "connectionString"}` with `--json`).
+Docker services must exist (running or stopped); ports come from the container's
+`HostConfig.PortBindings`, so a `create --port` override is honoured.
+
 ### Docker-Only Commands
 
-**show** - Show service information
+**show** - Show service information (includes `Connection String` / `connectionString` when configured)
 
 ```bash
 sda show [service]
+  -p, --password PASS  # Password for the connection string
 ```
 
 **connect** - Connect to service
@@ -355,6 +370,7 @@ sda/
 │   ├── logs.go            # Logs command
 │   ├── show.go            # Show command
 │   ├── connect.go         # Connect command
+│   ├── url.go             # Url command (connection string)
 │   ├── update.go          # Update command (pull + recreate)
 │   └── config*.go         # config path/edit/validate/diff/reset
 ├── internal/
@@ -557,6 +573,22 @@ compose: ./myapp
 * Folder containing compose file MUST match service name
 * Example: Service `myapp` requires folder `myapp/docker-compose.yml` ✓
 * Example: Service `myapp` with `different/docker-compose.yml` ✗ (fails)
+
+### Connection Strings
+
+`Service.ConnectionString` is a Go template rendered by `internal/docker/connection.go`:
+
+* `{{.PASSWORD}}` - resolved password (`--password`, then `customPassword`, then `defaultPassword`)
+* `{{.HOST}}` - `localhost`, or the host of a `tcp://`/`ssh://` `DOCKER_HOST`
+* `{{port N}}` - host port container port N is published on (prefer this for multi-port services)
+* `{{.PORT}}` - host port of the service's first configured mapping
+* `{{.NAME}}` - container name (`{prefix}-{service}`), for other containers on the network
+
+`create` renders it from the ports it is about to publish; `show`/`url` read them back with
+`docker inspect` (`ServiceConnectionString`). Compose services have no known ports, so only
+`PASSWORD`/`HOST`/`NAME` work there. A render failure in `create`/`show` is a stderr warning,
+not an error. `config validate` renders every template against the configured mappings, so
+`{{port N}}` must name a published container port. The password is inserted unescaped.
 
 ### Compose vs Docker Detection
 

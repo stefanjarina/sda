@@ -12,6 +12,7 @@ services:
     cliConnectCommand: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'Server={{.HOST}},{{port 1433}};User Id=sa;Password={{.PASSWORD}};TrustServerCertificate=True'
     docker:
       imageName: mcr.microsoft.com/mssql/server
       isPersistent: true
@@ -41,6 +42,7 @@ services:
     cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
     docker:
       imageName: postgres
       isPersistent: true
@@ -64,6 +66,7 @@ services:
     cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
     docker:
       imageName: pgvector/pgvector
       isPersistent: true
@@ -87,6 +90,7 @@ services:
     cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
     docker:
       imageName: timescale/timescaledb
       isPersistent: true
@@ -110,6 +114,7 @@ services:
     cliConnectCommand: mariadb -uroot -p'{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'mariadb://root:{{.PASSWORD}}@{{.HOST}}:{{port 3306}}'
     docker:
       imageName: mariadb
       isPersistent: true
@@ -133,6 +138,7 @@ services:
     cliConnectCommand: mysql -uroot -p'{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'mysql://root:{{.PASSWORD}}@{{.HOST}}:{{port 3306}}'
     docker:
       imageName: mysql
       isPersistent: true
@@ -180,6 +186,7 @@ services:
     cliConnectCommand: ./cockroach sql --insecure
     hasWebConnect: true
     webConnectUrl: http://localhost:8089
+    connectionString: 'postgresql://root@{{.HOST}}:{{port 26257}}/defaultdb?sslmode=disable'
     docker:
       imageName: cockroachdb/cockroach
       isPersistent: true
@@ -206,6 +213,7 @@ services:
     cliConnectCommand: crash
     hasWebConnect: true
     webConnectUrl: http://localhost:4200
+    connectionString: 'postgresql://crate@{{.HOST}}:{{port 5432}}/doc'
     docker:
       imageName: crate
       isPersistent: true
@@ -232,6 +240,7 @@ services:
     cliConnectCommand: clickhouse-client --password '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'clickhouse://default:{{.PASSWORD}}@{{.HOST}}:{{port 9000}}'
     docker:
       imageName: clickhouse/clickhouse-server
       isPersistent: true
@@ -258,6 +267,7 @@ services:
     cliConnectCommand: trino
     hasWebConnect: true
     webConnectUrl: http://localhost:8088
+    connectionString: 'http://{{.HOST}}:{{port 8080}}'
     docker:
       imageName: trinodb/trino
       isPersistent: false
@@ -279,6 +289,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8086
+    connectionString: 'http://{{.HOST}}:{{port 8086}}'
     docker:
       imageName: influxdb
       isPersistent: true
@@ -310,6 +321,7 @@ services:
     cliConnectCommand: mongosh -u admin -p '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'mongodb://admin:{{.PASSWORD}}@{{.HOST}}:{{port 27017}}'
     docker:
       imageName: mongo
       isPersistent: true
@@ -334,6 +346,7 @@ services:
     cliConnectCommand: /usr/lib/ravendb/server/rvn admin-channel
     hasWebConnect: true
     webConnectUrl: http://localhost:8080
+    connectionString: 'http://{{.HOST}}:{{port 8080}}'
     docker:
       imageName: ravendb/ravendb
       isPersistent: true
@@ -367,6 +380,7 @@ services:
     cliConnectCommand: cbq --user Administrator
     hasWebConnect: true
     webConnectUrl: http://localhost:8091
+    connectionString: 'couchbase://{{.HOST}}'
     docker:
       imageName: couchbase
       isPersistent: true
@@ -447,6 +461,7 @@ services:
     cliConnectCommand: /surreal sql -e http://localhost:8000 -u root -p '{{.PASSWORD}}' --pretty
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'ws://{{.HOST}}:{{port 8000}}'
     docker:
       imageName: surrealdb/surrealdb
       isPersistent: false
@@ -472,6 +487,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'http://{{.HOST}}:{{port 8000}}'
     docker:
       imageName: amazon/dynamodb-local
       isPersistent: false
@@ -492,6 +508,7 @@ services:
     cliConnectCommand: cqlsh
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}:{{port 9042}}'
     docker:
       imageName: cassandra
       isPersistent: true
@@ -514,6 +531,7 @@ services:
     cliConnectCommand: cqlsh
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}:{{port 9042}}'
     docker:
       imageName: scylladb/scylla
       isPersistent: true
@@ -538,6 +556,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}:{{port 3000}}'
     docker:
       imageName: aerospike/aerospike-server
       isPersistent: true
@@ -567,6 +586,7 @@ services:
     cliConnectCommand: cypher-shell -u neo4j -p '{{.PASSWORD}}'
     hasWebConnect: true
     webConnectUrl: http://localhost:7474
+    connectionString: 'neo4j://{{.HOST}}:{{port 7687}}'
     docker:
       imageName: neo4j
       isPersistent: true
@@ -592,6 +612,7 @@ services:
     cliConnectCommand: arangosh --server.password '{{.PASSWORD}}'
     hasWebConnect: true
     webConnectUrl: http://localhost:8529
+    connectionString: 'http://root:{{.PASSWORD}}@{{.HOST}}:{{port 8529}}'
     docker:
       imageName: arangodb
       isPersistent: true
@@ -619,6 +640,7 @@ services:
     cliConnectCommand: redis-cli
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'redis://{{.HOST}}:{{port 6379}}'
     docker:
       imageName: redis
       isPersistent: false
@@ -638,6 +660,7 @@ services:
     cliConnectCommand: redis-cli
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'redis://{{.HOST}}:{{port 6379}}'
     docker:
       imageName: redis
       isPersistent: true
@@ -661,6 +684,7 @@ services:
     cliConnectCommand: valkey-cli
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'redis://{{.HOST}}:{{port 6379}}'
     docker:
       imageName: valkey/valkey
       isPersistent: false
@@ -680,6 +704,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}:{{port 11211}}'
     docker:
       imageName: memcached
       isPersistent: false
@@ -699,6 +724,7 @@ services:
     cliConnectCommand: etcdctl endpoint status --write-out=table
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'http://{{.HOST}}:{{port 2379}}'
     docker:
       imageName: gcr.io/etcd-development/etcd
       isPersistent: true
@@ -729,6 +755,7 @@ services:
     cliConnectCommand: rpk cluster info
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}:{{port 19092}}'
     docker:
       imageName: redpandadata/redpanda
       isPersistent: true
@@ -760,6 +787,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:15672
+    connectionString: 'amqp://admin:{{.PASSWORD}}@{{.HOST}}:{{port 5672}}'
     docker:
       imageName: rabbitmq
       isPersistent: true
@@ -787,6 +815,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8222
+    connectionString: 'nats://{{.HOST}}:{{port 4222}}'
     docker:
       imageName: nats
       isPersistent: false
@@ -811,6 +840,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:9001/rustfs/console/
+    connectionString: 'http://{{.HOST}}:{{port 9000}}'
     docker:
       imageName: rustfs/rustfs
       isPersistent: true
@@ -839,6 +869,7 @@ services:
     cliConnectCommand: bin/elasticsearch-sql-cli
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: 'http://{{.HOST}}:{{port 9200}}'
     docker:
       imageName: elasticsearch
       isPersistent: true
@@ -866,6 +897,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8983/solr/
+    connectionString: 'http://{{.HOST}}:{{port 8983}}/solr'
     docker:
       imageName: solr
       isPersistent: true
@@ -889,6 +921,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:7700
+    connectionString: 'http://{{.HOST}}:{{port 7700}}'
     docker:
       imageName: getmeili/meilisearch
       isPersistent: true
@@ -911,6 +944,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:6333/dashboard
+    connectionString: 'http://{{.HOST}}:{{port 6333}}'
     docker:
       imageName: qdrant/qdrant
       isPersistent: true
@@ -957,6 +991,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8025
+    connectionString: 'smtp://{{.HOST}}:{{port 1025}}'
     docker:
       imageName: axllent/mailpit
       isPersistent: false

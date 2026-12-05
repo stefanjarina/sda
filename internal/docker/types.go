@@ -17,6 +17,9 @@ type ServiceInfo struct {
 	// Compose is true for compose-stack services, which are managed with
 	// `docker compose` instead of a single `{prefix}-{name}` container.
 	Compose bool `json:"compose"`
+	// ConnectionString is the rendered connectionString template; only set
+	// by show, and omitted when the service defines none.
+	ConnectionString string `json:"connectionString,omitempty"`
 }
 
 // LogsOptions controls `docker logs` output.
