@@ -17,9 +17,11 @@ func newCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create [service]",
 		Short: "Create new service",
-		Long:  `Create new service`,
-		Args:  cobra.ExactArgs(1),
-		RunE:  runCreate,
+		Long: `Create new service.
+
+Without a service name, lists the services available to create.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: runCreate,
 	}
 
 	cmd.Flags().StringP("network", "n", "", "Network name")
@@ -39,6 +41,9 @@ func newCreateCmd() *cobra.Command {
 var envVarPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=.*$`)
 
 func runCreate(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return listCreatable()
+	}
 	serviceName := args[0]
 
 	service, err := lookupConfiguredService(serviceName)
@@ -220,6 +225,35 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	utils.Result(fmt.Sprintf("Started service '%s'", service.OutputName))
+	return nil
+}
+
+// listCreatable answers a bare 'sda create' with the services it can create,
+// instead of a usage error. JSON mode prints the same array as 'list -a'.
+func listCreatable() error {
+	client, err := newDockerClient()
+	if err != nil {
+		return err
+	}
+	services := client.ListAvailable()
+	if services == nil {
+		services = []docker.ServiceInfo{}
+	}
+	if utils.JSONMode() {
+		utils.JSON(services)
+		return nil
+	}
+	if len(services) == 0 {
+		fmt.Println("No services configured. Add some with 'sda config edit'.")
+		return nil
+	}
+	fmt.Println("Available services:")
+	fmt.Println()
+	if err := renderAvailable(services); err != nil {
+		return err
+	}
+	fmt.Println()
+	fmt.Println("Run 'sda create <service>' to create one.")
 	return nil
 }
 
