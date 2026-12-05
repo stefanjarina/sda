@@ -27,14 +27,6 @@ func Progress(format string, args ...any) {
 	fmt.Printf(format, args...)
 }
 
-func Message(obj any) {
-	if JSONMode() {
-		outputJSON(obj)
-	} else {
-		outputText(obj)
-	}
-}
-
 func JSON(obj any) {
 	outputJSON(obj)
 }
@@ -74,15 +66,3 @@ func outputJSON(obj any) {
 	fmt.Println(string(jsonString))
 }
 
-func outputText(obj any) {
-	switch obj := obj.(type) {
-	case []string:
-		for _, line := range obj {
-			fmt.Println(line)
-		}
-	case string:
-		fmt.Println(obj)
-	default:
-		fmt.Printf("%+v\n", obj)
-	}
-}

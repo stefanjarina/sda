@@ -94,7 +94,7 @@ Located in `internal/utils/`:
 * `output.go` - Message, Error, and JSON output functions
 * `prompts.go` - Confirmation prompts
 * `commands.go` - `OpenURL` (opens a browser for web-connect services)
-* `customFlags.go` - Custom flag types (Enum)
+* `customFlags.go` - Custom flag types (`Enum`, validates `list --format`)
 
 ### Build Tools
 
