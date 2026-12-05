@@ -243,6 +243,9 @@ func TestLifecycleArgv(t *testing.T) {
 	}{
 		{func() error { return api.Start("postgres") }, "start sda-postgres"},
 		{func() error { return api.Stop("postgres") }, "stop sda-postgres"},
+		{func() error { return api.Restart("postgres") }, "restart sda-postgres"},
+		{func() error { return api.Exec("postgres", []string{"psql", "-c", `\l`}, false) }, `exec -i sda-postgres psql -c \l`},
+		{func() error { return api.Exec("postgres", []string{"bash"}, true) }, "exec -it sda-postgres bash"},
 		{func() error { return api.Remove("postgres", false) }, "rm --force sda-postgres"},
 		{func() error { return api.Remove("postgres", true) }, "rm --force --volumes sda-postgres"},
 		{func() error { return api.Logs("postgres", docker.LogsOptions{Tail: 5, Follow: true, Timestamps: true}) }, "logs --tail 5 --follow --timestamps sda-postgres"},
@@ -341,6 +344,7 @@ func TestComposeLifecycleArgv(t *testing.T) {
 		{func() error { return api.ComposePull(svc) }, "pull --ignore-buildable"},
 		{func() error { return api.ComposeStart(svc) }, "start"},
 		{func() error { return api.ComposeStop(svc) }, "stop"},
+		{func() error { return api.ComposeRestart(svc) }, "restart"},
 		{func() error { return api.ComposeDown(svc, true) }, "down --remove-orphans --volumes"},
 		{func() error { return api.ComposeLogs(svc, docker.LogsOptions{Tail: 3}) }, "logs --tail 3"},
 	}

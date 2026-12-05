@@ -118,7 +118,14 @@ func (h *harness) run(args ...string) result {
 	h.t.Helper()
 	viper.Reset()
 	root := newRootCmd()
-	args = append(args, "--config", h.cfgPath)
+	// --config goes before a "--" so it is not passed on as part of an
+	// exec'd command.
+	cfg := []string{"--config", h.cfgPath}
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = slices.Concat(args[:i], cfg, args[i:])
+	} else {
+		args = append(args, cfg...)
+	}
 
 	var res result
 	res.stdout, res.stderr = captureOutput(h.t, func() {
@@ -706,6 +713,129 @@ func TestConnect(t *testing.T) {
 	res.expect(t, 1)
 	if !strings.Contains(res.stderr, "Service 'redis' not found") {
 		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+// --- restart --------------------------------------------------------------
+
+func TestRestart(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps", "name=sda-postgres").Returns(psPostgres("running", "Up"))
+
+	res := h.run("restart", "postgres")
+	res.expect(t, 0)
+	if !h.fake.Called("restart", "sda-postgres") || !strings.Contains(res.stdout, "Restarted service 'postgres'") {
+		t.Errorf("calls %q stdout %q", h.fake.Commands(), res.stdout)
+	}
+
+	res = h.run("restart", "redis")
+	res.expect(t, 1)
+	if !strings.Contains(res.stderr, "Service 'redis' not found") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestRestartCompose(t *testing.T) {
+	h := newHarness(t)
+	h.run("restart", "dagu").expect(t, 0)
+	if want := "compose -f " + h.composeFile() + " -p dagu restart"; h.fake.Commands()[0] != want {
+		t.Errorf("calls = %q", h.fake.Commands())
+	}
+}
+
+func TestRestartRunningBulk(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps").Returns(psPostgres("running", "Up") + psRedis("running", "Up"))
+	h.fake.On("compose", "ls").Returns(`[{"Name":"dagu","Status":"running(1)"}]`)
+
+	res := h.run("restart", "--running", "--json", "-y")
+	res.expect(t, 0)
+	doc := decodeJSON[bulkDocument](t, res.stdout)
+	if !reflect.DeepEqual(doc.OK, []string{"postgres", "redis", "dagu"}) {
+		t.Errorf("doc = %+v", doc)
+	}
+	for _, c := range [][]string{{"restart", "sda-postgres"}, {"restart", "sda-redis"}, {"-p", "dagu", "restart"}} {
+		if !h.fake.Called(c...) {
+			t.Errorf("missing call %q in %q", c, h.fake.Commands())
+		}
+	}
+}
+
+func TestRestartRejectsStopped(t *testing.T) {
+	h := newHarness(t)
+	res := h.run("restart", "--stopped", "-y")
+	res.expect(t, 1)
+	if !strings.Contains(res.stderr, "cannot use --stopped with restart") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+// --- exec -----------------------------------------------------------------
+
+func TestExec(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps", "name=sda-postgres").Returns(psPostgres("running", "Up"))
+
+	h.run("exec", "postgres", "--", "psql", "-U", "postgres", "-c", `\l`).expect(t, 0)
+	want := []string{"exec", "-i", "sda-postgres", "psql", "-U", "postgres", "-c", `\l`}
+	if got := h.fake.CallsWith("exec"); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Errorf("exec calls = %q", got)
+	}
+}
+
+func TestExecAllocatesTTYOnTerminal(t *testing.T) {
+	old := stdioIsTerminal
+	stdioIsTerminal = func() bool { return true }
+	t.Cleanup(func() { stdioIsTerminal = old })
+
+	h := newHarness(t)
+	h.fake.On("ps", "name=sda-postgres").Returns(psPostgres("running", "Up"))
+	h.run("exec", "postgres", "--", "bash").expect(t, 0)
+	if !h.fake.Called("exec", "-it", "sda-postgres", "bash") {
+		t.Errorf("calls = %q", h.fake.Commands())
+	}
+}
+
+func TestExecRefusals(t *testing.T) {
+	tests := []struct {
+		name string
+		ps   string
+		args []string
+		want string
+	}{
+		{"no command", "", []string{"exec", "postgres"}, "requires a command to run"},
+		{"no args", "", []string{"exec"}, "requires a service and a command"},
+		{"two services", "", []string{"exec", "postgres", "redis", "--", "ls"}, "exactly one service before '--'"},
+		{"unknown", "", []string{"exec", "nope", "--", "ls"}, "not in the list of available services"},
+		{"compose", "", []string{"exec", "dagu", "--", "ls"}, "Exec is not yet supported for compose services"},
+		{"missing", "", []string{"exec", "postgres", "--", "ls"}, "Service 'postgres' not found"},
+		{"stopped", psPostgres("exited", "Exited (0)"), []string{"exec", "postgres", "--", "ls"}, "Service 'postgres' is not running"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			if tt.ps != "" {
+				h.fake.On("ps", "name=sda-postgres").Returns(tt.ps)
+			}
+			res := h.run(tt.args...)
+			res.expect(t, 1)
+			if !strings.Contains(res.stderr, tt.want) {
+				t.Errorf("stderr = %q, want %q", res.stderr, tt.want)
+			}
+			if h.fake.Called("exec") {
+				t.Errorf("docker exec ran: %q", h.fake.Commands())
+			}
+		})
+	}
+}
+
+func TestExitCodeErrorSetsStatusSilently(t *testing.T) {
+	var code int
+	stdout, stderr := captureOutput(t, func() {
+		code = handleError(nil, exitCodeError{code: 3}, true)
+	})
+	if code != 3 || stdout != "" || stderr != "" {
+		t.Errorf("code %d stdout %q stderr %q", code, stdout, stderr)
 	}
 }
 

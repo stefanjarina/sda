@@ -143,6 +143,15 @@ func (d *Api) ComposeStop(service config.Service) error {
 }
 
 // ComposeDown stops and removes a compose project
+func (d *Api) ComposeRestart(service config.Service) error {
+	args, err := d.composeArgs(service)
+	if err != nil {
+		return err
+	}
+
+	return d.run(append(args, "restart")...)
+}
+
 func (d *Api) ComposeDown(service config.Service, removeVolumes bool) error {
 	args, err := d.composeArgs(service)
 	if err != nil {

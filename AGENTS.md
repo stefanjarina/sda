@@ -42,12 +42,14 @@ Defined in `cmd/` directory:
 * `create.go` - Create/start services (acts as `docker create` + `docker compose up`)
 * `start.go` - Start services (acts as `docker start` + `docker compose start`)
 * `stop.go` - Stop services (acts as `docker stop` + `docker compose stop`)
+* `restart.go` - Restart services (acts as `docker restart` + `docker compose restart`)
 * `remove.go` - Remove services (acts as `docker rm` + `docker compose down`)
 * `list.go` - List services with filtering options
 * `table.go` - `renderTable()`, ANSI- and wide-rune-aware column alignment for `list` output (replaces `text/tabwriter`)
 * `logs.go` - View service logs
 * `show.go` - Show service details (Docker only)
 * `connect.go` - Connect to services (Docker only)
+* `exec.go` - Run an ad-hoc command in a running service container (Docker only); `-t` only when stdin/stdout are terminals (`stdioIsTerminal` seam), exit code passed through via `exitCodeError`
 * `update.go` - Pull the latest image and recreate a service, keeping volumes (acts as `docker pull` + recreate / `docker compose pull` + `up`)
 * `config.go` - `sda config` (`path`, `edit`) plus shared helpers: `parseConfig()` decodes YAML with a private viper instance (and reports unknown keys), `ensureConfigFile()`. Its own `PersistentPreRunE` replaces the root one and only resolves the path (`resolveConfigFile()`), so these commands work on a broken `sda.yaml`
 * `config_validate.go` - `sda config validate`: collects every error/warning (`validationReport`) instead of stopping at the first
@@ -80,6 +82,7 @@ Located in `internal/docker/`:
   * `ComposePull()` - `docker compose pull --ignore-buildable`
   * `ComposeStart()` - `docker compose start`
   * `ComposeStop()` - `docker compose stop`
+  * `ComposeRestart()` - `docker compose restart`
   * `ComposeDown()` - `docker compose down --remove-orphans [--volumes]`
   * `ComposeLogs()` - `docker compose logs [--follow]`
 * `compose_status.go` - Compose project status via `docker compose ls --all --format json`
@@ -90,7 +93,7 @@ Located in `internal/docker/`:
   * Skips the `docker compose` call entirely when no compose services are configured
   * Path resolution (relative/absolute, file/directory)
   * Folder name validation (must match service name)
-* `operations.go` - List, Start, Stop, Remove, Connect, GetInfo, Logs operations, all shelling out to `docker ps`/`start`/`stop`/`rm`/`volume rm`/`exec`/`logs`
+* `operations.go` - List, Start, Stop, Restart, Remove, Connect, Exec, GetInfo/Find, Logs operations, all shelling out to `docker ps`/`start`/`stop`/`restart`/`rm`/`volume rm`/`exec`/`logs`
 * `network.go` - Network management via `docker network inspect`/`create`
 * `ports.go` - `CheckPortConflicts()`: before `create` (unless `--no-start`), fails if a requested host port is held by a running container (named as an sda service when owned) or, when docker is local (no tcp/ssh `DOCKER_HOST`), by a host listener (bind probe). The container being recreated is ignored. `NewWithRunner` leaves the host probe off so tests don't depend on the machine
 * `transformations.go` - Helper transformations (ports, versions, etc.)
@@ -253,6 +256,12 @@ sda start [service|--all|--running|--stopped]
 sda stop [service|--all|--running|--stopped]
 ```
 
+**restart** - Restart service (`docker restart` / `docker compose restart`)
+
+```bash
+sda restart [service|--all|--running]   # --stopped is rejected (use start)
+```
+
 **remove** - Remove service
 
 ```bash
@@ -327,6 +336,15 @@ sda connect [service]
   --web             # Force web connection
 ```
 
+**exec** - Run a command inside a running service container
+
+```bash
+sda exec <service> -- <command...>   # e.g. sda exec postgres -- psql -U postgres -c '\l'
+```
+
+`docker exec -i` (plus `-t` when stdin and stdout are terminals, so piping works). The
+container must be running. sda exits with the command's exit code without adding output.
+
 ### Global Flags
 
 * `--config string` - Custom config file path
@@ -349,12 +367,14 @@ sda/
 │   ├── create.go          # Create command
 │   ├── start.go           # Start command
 │   ├── stop.go            # Stop command
+│   ├── restart.go         # Restart command
 │   ├── remove.go          # Remove command
 │   ├── list.go            # List command
 │   ├── table.go           # ANSI/width-aware table renderer
 │   ├── logs.go            # Logs command
 │   ├── show.go            # Show command
 │   ├── connect.go         # Connect command
+│   ├── exec.go            # Exec command (ad-hoc command in a container)
 │   ├── update.go          # Update command (pull + recreate)
 │   └── config*.go         # config path/edit/validate/diff/reset
 ├── internal/

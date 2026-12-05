@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/stefanjarina/sda/internal/utils"
@@ -100,6 +101,17 @@ func (d *Api) runInteractive(args ...string) error {
 	}
 
 	return nil
+}
+
+// ExitCode returns the exit status of a docker process that ran but exited
+// non-zero (e.g. the command run by `docker exec`); ok is false for any
+// other error.
+func ExitCode(err error) (code int, ok bool) {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode(), true
+	}
+	return 0, false
 }
 
 // classifyStreamedError is formatExecError for commands whose stderr was
