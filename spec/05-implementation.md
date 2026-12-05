@@ -33,8 +33,10 @@ internal/
   utils/                     # unchanged: output, prompts, OpenURL, Enum flag
 ```
 
-Renaming `internal/docker` → `internal/compose` is optional; do it only if it does not bloat the
-phase 2 diff (it can be a separate, mechanical `phase_2 - ...` commit).
+Phase 2 built `internal/compose` as a new package next to v1's `internal/docker`, copying the
+pieces it keeps (runner seam, `capture`/`run`, daemon-down mapping, port parsing, `shellwords.go`)
+and its own `dockertest`, so v1 keeps working untouched until phase 4 deletes `internal/docker`
+as a whole.
 
 ## Removed
 

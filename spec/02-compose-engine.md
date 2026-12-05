@@ -68,8 +68,10 @@ docker compose
 ## Generated override
 
 `sda.compose.yaml` is written before every compose invocation (D9). It is derived only from the
-service's `sda.yaml` and the global config — **no compose parsing is needed to generate it**, so
-it costs one small file write and no extra process. It is written atomically (temp file +
+service's `sda.yaml` and the global config — **no `docker compose config` call is needed to
+generate it**, so it costs one small file write and no extra process. (The default `primary` of a
+service without one is its sole member; sda finds the member names by reading the top-level
+`services:` keys of `compose.yaml` / `compose.override.yaml` with a YAML parser.) It is written atomically (temp file +
 rename) and only when its content changed.
 
 For each entry member `<m>` of service `<s>`:
@@ -167,8 +169,10 @@ For each published port in the raw model, the `published` field is a string such
 - A literal number → not remappable.
 - Ranges, multiple variables, nested expressions → not remappable.
 
-Ports are matched between raw and resolved model by member + list index (both come from the same
-files, so order is identical).
+Ports are matched between raw and resolved model by member + container port + protocol, in
+order. (Not by list index: the raw model keeps short-syntax strings such as
+`"${SDA_PORT_5432:-5432}:5432"`, which sda parses itself, while the resolved model expands port
+ranges into one entry per port, so indexes drift.)
 
 ### Conflict check
 

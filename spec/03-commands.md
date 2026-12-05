@@ -351,7 +351,7 @@ sda forward rm <service> [member] [port] | --all
    ```
 
    `<SOCAT_IMAGE>` is a constant in the binary, `alpine/socat:<tag>@sha256:<digest>`, bumped
-   with sda releases.
+   with sda releases (`compose.SocatImage`; `alpine/socat:1.8.1.3` as of 2026-12).
 5. Detached (default): print `Forwarding 127.0.0.1:5433 -> supabase/db:5432 (sda forward rm supabase db)`
    and exit. `-a`: run without `-d`, attached; Ctrl+C stops and (`--rm`) removes it.
 6. A forward with the same name already running → error naming it.
@@ -359,7 +359,8 @@ sda forward rm <service> [member] [port] | --all
 Note printed once in help: tools running in Docker reach a forward through
 `host.docker.internal:<hostPort>`.
 
-`sda forward ls`: one `docker ps --filter label=sda.forward=true --format json`. Columns:
+`sda forward ls`: one `docker ps --filter label=sda.forward=true --format json`, keeping only
+containers named `<prefix>-forward-*` (forwards of another prefix are not ours). Columns:
 `SERVICE`, `MEMBER`, `FORWARD` (`127.0.0.1:5433 -> db:5432`), `AGE`. JSON array with the same
 fields.
 
