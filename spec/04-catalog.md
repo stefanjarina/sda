@@ -78,7 +78,7 @@ Mechanical mapping from a v1 `cmd/defaultConfig.yaml` entry to a folder:
 | `hasPassword`, `customPassword` | dropped (detected / `override.env`) |
 | `docker.envVars` | `environment:` map; `{{.PASSWORD}}` → `${SDA_PASSWORD:-Start123++}`; `{{.NAME}}` → literal service name |
 | `docker.portMappings` (`host`, `container`, `hostIp`) | `ports:` `"${SDA_PORT_<container>:-<host>}:<container>"` (`hostIp` kept as a literal prefix if set) |
-| `docker.volumes` `isNamed: true` | named volume; `{{.NAME}}` / `{{.NAME}}-data` → `data`, `{{.NAME}}-config` → `config` |
+| `docker.volumes` `isNamed: true` | named volume; `{{.NAME}}` / `{{.NAME}}-data` → `data`, `{{.NAME}}-<x>` → `<x>` (`config`, `apps`) |
 | `docker.volumes` `isNamed: false` | bind mount (only the Docker socket in v1) |
 | `docker.volumes[].options` | appended (`:ro`) |
 | `docker.isPersistent` | dropped (implied by volumes) |
@@ -94,9 +94,21 @@ Rules for the conversion work:
 - Done by a throw-away generator (`bin/convert-catalog/main.go`, deleted after phase 3) that
   reads `cmd/defaultConfig.yaml` and writes the folders, followed by **manual review of each
   service** (healthchecks, comments, command splitting). The generator is not shipped.
-- Behaviour parity check per service: `sda up <svc>` on v2 publishes the same host ports,
-  uses the same image tag and the same password as v1, and its endpoint renders to the same string
-  as v1 `sda url <svc>`. Recorded as a checklist in `spec/phase_3-parity.md`, committed with phase 3.
+- Behaviour parity check per service: v2 publishes the same host ports, uses the same image
+  tag and the same password as v1, and its endpoint renders to the same string as v1
+  `sda url <svc>`. Recorded as a checklist in `spec/phase_3-parity.md`, committed with phase 3.
+  *As implemented:* `sda up` does not exist until phase 4, so the check compares v1 (rendered
+  with v1's own code) against the real `docker compose config` of each folder prepared by
+  `compose.Engine` (also environment, command argv and volume targets). Healthchecks were
+  smoke-tested with `docker compose up --wait` for every service whose image was available;
+  the results are part of the checklist.
+- Header comment format: `# <name>: <description>.`, then the v1 comment (reworded where it
+  named v1 container names or commands), then notes such as "in-memory only" or "the image
+  declares its own healthcheck". Entry members without a healthcheck are listed, with the
+  reason, in `withoutHealthcheck` in `internal/catalog/conventions_test.go`.
+- v1 container names inside values become shared-network aliases: redpanda's advertised
+  internal listener `sda-redpanda:9092` → `redpanda:9092`, rabbitmq `--hostname sda-rabbitmq`
+  → `hostname: rabbitmq`.
 - `adminer`: its v1 comment ("use the container name sda-postgres as the server") becomes "use
   the service name (`postgres`, `mysql`, ...) as the server", matching the shared-network aliases.
 
