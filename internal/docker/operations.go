@@ -25,6 +25,16 @@ func (d *Api) ListAvailable() []ServiceInfo {
 	var services []ServiceInfo
 
 	for _, s := range d.cfg.Services {
+		if s.IsComposeService() {
+			services = append(services, ServiceInfo{
+				Name:    s.Name,
+				Image:   "compose",
+				Version: "n/a",
+				Ports:   []string{},
+				Compose: true,
+			})
+			continue
+		}
 		services = append(services, ServiceInfo{
 			Name:          s.Name,
 			ContainerName: d.containerName(s.Name),
@@ -90,8 +100,6 @@ func (d *Api) toServiceInfo(e psEntry) ServiceInfo {
 	}
 }
 
-// list returns containers managed by sda (name-prefixed), optionally
-// narrowed to a status ("running", "exited", or "" for all).
 func (d *Api) ownedNameFilter() string {
 	return "name=^" + regexp.QuoteMeta(d.cfg.Prefix+"-")
 }
@@ -101,7 +109,24 @@ func (d *Api) isOwnedContainer(name string) bool {
 	return strings.HasPrefix(name, d.cfg.Prefix+"-")
 }
 
+// list returns sda-managed services - prefixed containers plus configured
+// compose projects that exist - optionally narrowed to a status ("running",
+// "exited", or "" for all).
 func (d *Api) list(status string) ([]ServiceInfo, error) {
+	services, err := d.listContainers(status)
+	if err != nil {
+		return nil, err
+	}
+
+	states, err := d.composeStatesFromDocker()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list compose projects: %w", err)
+	}
+
+	return append(services, filterComposeServices(d.cfg.Services, states, status)...), nil
+}
+
+func (d *Api) listContainers(status string) ([]ServiceInfo, error) {
 	filters := []string{d.ownedNameFilter()}
 	if status != "" {
 		filters = append(filters, "status="+status)

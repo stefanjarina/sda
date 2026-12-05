@@ -29,9 +29,19 @@ var removeCmd = &cobra.Command{
 				prompt:  "Remove",
 				yes:     yes,
 				volumes: removeVolumes,
-				action:  func(s docker.ServiceInfo) error { return client.Remove(s.Name, removeVolumes) },
+				action: func(s docker.ServiceInfo) error {
+					if s.Compose {
+						svc, err := lookupConfiguredService(s.Name)
+						if err != nil {
+							return err
+						}
+						return client.ComposeDown(*svc, removeVolumes)
+					}
+					return client.Remove(s.Name, removeVolumes)
+				},
 				afterOK: func(s docker.ServiceInfo, o *bulkOutcome) {
-					if !removeVolumes {
+					// compose down --volumes already removed the stack's volumes.
+					if !removeVolumes || s.Compose {
 						return
 					}
 					service := config.CONFIG.GetServiceByName(s.Name)
