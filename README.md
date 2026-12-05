@@ -22,8 +22,8 @@ in `$HOME/.config/sda` directory.
 when I need some dirty server in docker**
 
 The config file (`~/.config/sda/sda.yaml`) stores `defaultPassword` and any
-`customPassword` values. New installs write that directory as `0700` and the
-file as `0600`. Passwords are also passed through to Docker as `docker create
+`customPassword` values. New installs write that directory as `0700` and
+the file as `0600`. Passwords are also passed through to Docker as `docker create
 --env …=…` and `docker exec` arguments, so they are visible in the process
 table and in `docker inspect` output. That is acceptable for a local
 development tool and is not a secret-storage mechanism.
@@ -50,7 +50,7 @@ go install github.com/stefanjarina/sda@latest
 
 ```bash
 # list all running services
-sda list   # -or-  sda list -r
+sda list   # -or- sda list -r
 # list all available services
 sda list -a
 # list all stopped services
@@ -96,7 +96,7 @@ sda connect ravendb --web
 | mssql           | [MS SQL](https://www.microsoft.com/en-us/sql-server/sql-server-2019) | [Docker HUB](https://hub.docker.com/_/microsoft-mssql-server)   |
 | postgres        | [Postgres](https://www.postgresql.org/)                              | [Docker HUB](https://hub.docker.com/_/postgres)                 |
 | mariadb         | [Mariadb](https://mariadb.org/)                                      | [Docker HUB](https://hub.docker.com/_/mariadb)                  |
-| mysql           | [Mariadb](https://mariadb.org/)                                      | [Docker HUB](https://hub.docker.com/_/mysql)                    |
+| mysql           | [MySQL](https://www.mysql.com/)                                      | [Docker HUB](https://hub.docker.com/_/mysql)                    |
 | mongodb         | [Mongodb](https://www.mongodb.com/)                                  | [Docker HUB](https://hub.docker.com/_/mongo)                    |
 | redis           | [Redis](https://redis.io/)                                           | [Docker HUB](https://hub.docker.com/_/redis)                    |
 | redispersistent | [Redis](https://redis.io/)                                           | [Docker HUB](https://hub.docker.com/_/redis)                    |
@@ -115,7 +115,7 @@ sda connect ravendb --web
 | scylladb        | [ScyllaDB](https://www.scylladb.com/)                                | [Docker HUB](https://hub.docker.com/r/scylladb/scylla)          |
 | firebird        | [Firebird](https://firebirdsql.org/)                                 | [Docker HUB](https://hub.docker.com/r/jacobalberty/firebird)    |
 | vertica         | [Vertica](https://www.vertica.com/)                                  | [Docker HUB](https://hub.docker.com/r/jbfavre/vertica)          |
-| crate           | [Crate](https://crate.io/)                                           | [Docker HUB](https://hub.docker.com/_/crate)                    |
+| crate           | [Crate](https://crate.io/)                                           | [Docker HUB](https://hub.docker.com/_/crate)                     |
 | couchbase       | [Couchbase](https://www.couchbase.com/)                              | [Docker HUB](https://hub.docker.com/_/couchbase)                |
 | marklogic       | [MarkLogic Server](https://www.progress.com/marklogic)               | [Docker HUB](https://hub.docker.com/r/marklogicdb/marklogic-db) |
 | surrealdb       | [SurrealDB](https://surrealdb.com/)                                  | [Docker HUB](https://hub.docker.com/r/surrealdb/surrealdb)      |
