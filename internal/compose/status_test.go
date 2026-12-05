@@ -2,6 +2,7 @@ package compose_test
 
 import (
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/stefanjarina/sda/internal/compose"
@@ -173,5 +174,36 @@ func TestStatusUsesPrefix(t *testing.T) {
 	}
 	if len(stacks) != 1 || stacks["postgres"].Project != "dev-postgres" {
 		t.Errorf("stacks = %v", stacks)
+	}
+}
+
+func TestParsePorts(t *testing.T) {
+	got := compose.ParsePorts("0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp, 127.0.0.1:8000-8001->80-81/tcp, 6379/tcp, 0.0.0.0:53->53/udp")
+	want := []compose.PortMapping{
+		{HostIP: "", Host: 5432, Container: 5432, Protocol: "tcp"},
+		{HostIP: "127.0.0.1", Host: 8000, Container: 80, Protocol: "tcp"},
+		{HostIP: "127.0.0.1", Host: 8001, Container: 81, Protocol: "tcp"},
+		{HostIP: "", Host: 53, Container: 53, Protocol: "udp"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParsePorts = %+v, want %+v", got, want)
+	}
+	if got := compose.ParsePorts(""); got != nil {
+		t.Errorf("empty = %v", got)
+	}
+}
+
+func TestVolumes(t *testing.T) {
+	e := newEnv(t)
+	e.fake.On("volume", "ls").Returns("sda-postgres_data\nsda-postgres_conf\n")
+	got, err := e.engine.Volumes("sda-postgres")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"sda-postgres_conf", "sda-postgres_data"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Volumes = %v", got)
+	}
+	if !e.fake.Called("volume", "ls", "--quiet", "--filter", "label=com.docker.compose.project=sda-postgres") {
+		t.Errorf("calls = %v", e.fake.Commands())
 	}
 }

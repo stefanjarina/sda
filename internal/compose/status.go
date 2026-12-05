@@ -302,3 +302,71 @@ func (e *Engine) Ps(p *Project) ([]ComposeContainer, error) {
 	}
 	return ParseComposePs(out)
 }
+
+// PortMapping is one host binding of a container: HostIP:Host -> Container.
+type PortMapping struct {
+	HostIP    string `json:"hostIp"`
+	Host      int    `json:"host"`
+	Container int    `json:"container"`
+	Protocol  string `json:"protocol"`
+}
+
+// ParsePorts parses docker ps's Ports column ("0.0.0.0:5432->5432/tcp,
+// [::]:5432->5432/tcp", ranges included). The IPv6 twin of an IPv4 wildcard
+// binding is dropped, so each port is listed once. Unpublished ports
+// ("5432/tcp") are skipped.
+func ParsePorts(portsStr string) []PortMapping {
+	var out []PortMapping
+	seen := map[string]bool{}
+	for _, entry := range strings.Split(portsStr, ",") {
+		entry = strings.TrimSpace(entry)
+		host, container, ok := strings.Cut(entry, "->")
+		if !ok {
+			continue
+		}
+		container, proto, _ := strings.Cut(container, "/")
+		if proto == "" {
+			proto = "tcp"
+		}
+		colon := strings.LastIndex(host, ":")
+		if colon < 0 {
+			continue
+		}
+		ip := strings.Trim(host[:colon], "[]")
+		hlo, hhi, ok1 := portRange(host[colon+1:])
+		clo, _, ok2 := portRange(container)
+		if !ok1 || !ok2 {
+			continue
+		}
+		for h := hlo; h <= hhi; h++ {
+			c := clo + h - hlo
+			key := fmt.Sprintf("%d/%d/%s", h, c, proto)
+			if isWildcard(ip) {
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				ip = ""
+			}
+			out = append(out, PortMapping{HostIP: ip, Host: h, Container: c, Protocol: proto})
+		}
+	}
+	return out
+}
+
+// Volumes lists the volumes of a compose project (label
+// com.docker.compose.project), sorted: what `down --volumes` removes.
+func (e *Engine) Volumes(project string) ([]string, error) {
+	out, err := e.capture(nil, "volume", "ls", "--quiet", "--filter", "label="+LabelProject+"="+project)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			names = append(names, line)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
