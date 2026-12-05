@@ -140,7 +140,8 @@ upstream defaults such as Supabase's `POSTGRES_PASSWORD`.
   (`docker network inspect`, then `docker network create` if missing: existing `network.go`).
 - `down` never removes it (it is `external`).
 - Containers of different stacks talk through aliases on the shared network:
-  `adminer` → server `postgres`; an app in another stack → `supabase-db:5432`.
+  `adminer` → server `postgres`; an app in another stack → `supabase-supavisor:5432` (the
+  shipped stack's pooler; its `db` member is internal).
 - The private network `<project>_default` isolates internal members; `forward` is the way in from
   the host (see [03 › forward](03-commands.md#forward)).
 

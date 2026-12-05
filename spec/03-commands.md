@@ -225,8 +225,8 @@ JSON item:
 {
   "name": "supabase", "displayName": "Supabase", "state": "partial", "statusIcon": "◐",
   "containers": {"running": 2, "total": 3},
-  "ports": [{"member": "kong", "host": 8000, "container": 8000, "hostIp": ""}],
-  "image": "kong:2.8.1", "category": "platform", "installed": true
+  "ports": [{"member": "api-gw", "host": 8000, "container": 8000, "hostIp": ""}],
+  "image": "envoyproxy/envoy:v1.39.6", "category": "platform", "installed": true
 }
 ```
 
@@ -288,7 +288,7 @@ sda connect <service> [member] [-w|--web] [-p PASSWORD]
 
 1. Pick the `connect[]` item for `member` (default: the first item; with a `member` argument, the
    item for that member). None → error
-   `No connect command for supabase/kong (try: sda exec supabase kong -- sh)`.
+   `No connect command for supabase/auth (try: sda exec supabase auth -- sh)`.
 2. `--web`, or item has only `web` → render and open with `utils.OpenURL`.
 3. Otherwise render `cli`, tokenize with `splitArgs()`, run
    `docker compose ... exec <member> <argv...>` interactively (stdin/stdout/stderr attached).

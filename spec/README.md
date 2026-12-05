@@ -60,7 +60,6 @@ upgrades. Stacks always run detached.
 - Kubernetes / Helm (possible future, not designed for here).
 - Compose files living outside `~/.config/sda/services/` (v1 allowed absolute `compose:` paths).
   A service folder may be a symlink/junction if a user wants that.
-- Choosing the flagship multi-container stacks for the first release (open question Q1).
 
 ## Glossary
 
@@ -112,10 +111,12 @@ was.
 | D24 | `sda open <service> [endpoint]` opens a service in the browser: no endpoint = `connect --web`, falling back to the first http(s) endpoint; with an endpoint, that endpoint's URL. `connect --web` stays. (Answers former Q2, requested by the user.) | [03](03-commands.md#open) |
 | D25 | **Installed vs. shipped are separate views.** `ls -a` shows only installed services (folders on disk), so pruned services stay hidden. `ls --catalog` shows everything the binary ships with status `installed` / `new` / `removed`. The manifest keeps deleted services' entries to tell `removed` from `new`. `show` works on not-installed catalog services, every other command except `up` / `config edit` / `config reset` refuses them. A project whose folder was deleted shows as orphaned in `ls` and can be removed with `rm`. (Requested by the user.) | [01](01-configuration.md#per-service-state), [03](03-commands.md#ls---catalog) |
 | D26 | **No unsolicited output.** stdout is the command's result (incl. informational lines); stderr is only for errors and warnings about something wrong in this invocation; a successful command on a healthy config writes nothing to stderr. No first-run message, no upgrade/"catalog updated" notices (dropped the earlier once-per-version hint), no tips. Upgrade information lives in the `ls -a` summary line, `ls --catalog` and `config diff`. `eject`'s warning becomes a YAML comment. *Why:* unexpected stderr breaks CI pipelines (cf. the .NET first-run banner). (Requested by the user.) | [03](03-commands.md), [01](01-configuration.md#lifecycle) |
+| D27 | **Supabase is the first flagship stack** (answers former Q1, decided in phase 5). The spec examples were written around it; it has two entry members, nine internal ones and `{{env}}` endpoints, so it exercises the member selector, endpoints and `forward`. Appwrite, LocalStack, Kafka + UI, Grafana + Loki + Prometheus can follow later. | [04](04-catalog.md#flagship-multi-container-stacks) |
 
 ## Open questions
 
+Q1 (which flagship stacks ship) was answered by D27.
+
 | # | Question | Notes |
 | :- | :------- | :---- |
-| Q1 | Which flagship multi-container stacks ship with v2 (Supabase, Appwrite, LocalStack, Kafka + UI, Grafana + Loki + Prometheus, ...)? | **Deferred** until the core (phases 1–4) is done. At least one multi-container stack must exist before release, to exercise the member selector, endpoints and `forward`. |
 | Q3 | Should `config diff` print line-level diffs (`--patch`)? | **Deferred** until the implementation exists, to see whether file-level output is enough. Spec requires file-level only; a line diff needs a small diff implementation or a dependency. |

@@ -19,10 +19,10 @@ resolved relative to it.
     │   ├── sda.yaml             # shipped (metadata)
     │   └── override.env         # local: written by `up --port/--password/...`
     ├── supabase/
-    │   ├── compose.yaml         # shipped (upstream, unmodified)
+    │   ├── compose.yaml         # shipped (upstream, adaptations listed in its header)
     │   ├── sda.yaml             # shipped
     │   ├── .env                 # shipped (upstream defaults)
-    │   ├── volumes/api/kong.yml # shipped companion file
+    │   ├── volumes/db/roles.sql # shipped companion file
     │   └── compose.override.yaml# local: user customization
     └── myapp/                   # custom service, not in the catalog
         └── compose.yaml
@@ -86,29 +86,29 @@ endpoints:
     url: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'
 ```
 
-A multi-member example:
+A multi-member example (the shipped one, see [04 › Flagship](04-catalog.md#flagship-multi-container-stacks)):
 
 ```yaml
 # services/supabase/sda.yaml
 name: Supabase
-description: Postgres, Auth, Storage, Realtime and Studio
+description: Postgres, Auth, REST, Realtime, Storage, Edge Functions and Studio
 category: platform
-primary: kong
-entry: [kong, studio, db]
+primary: api-gw                  # Envoy: the APIs and Studio on one port
+entry: [api-gw, supavisor]       # db, studio, auth, ... stay internal
 connect:
   - member: db
     cli: psql -U postgres
-  - member: studio
-    web: 'http://{{.HOST}}:{{port "studio" 3000}}'
+  - member: api-gw
+    web: 'http://{{.HOST}}:{{port 8000}}'
 endpoints:
   - name: api
     url: 'http://{{.HOST}}:{{port 8000}}'
-  - name: studio
-    member: studio
-    url: 'http://{{.HOST}}:{{port 3000}}'
   - name: db
-    member: db
-    url: 'postgresql://postgres:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 5432}}/postgres'
+    member: supavisor
+    url: 'postgresql://postgres.{{env "POOLER_TENANT_ID"}}:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 5432}}/{{env "POSTGRES_DB"}}'
+  - name: pooler
+    member: supavisor
+    url: 'postgresql://postgres.{{env "POOLER_TENANT_ID"}}:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 6543}}/{{env "POSTGRES_DB"}}'
 ```
 
 ### Fields

@@ -49,7 +49,8 @@ map of the code.
   the manifest store into the global `app` (`appState{global, services, store}` + lazy `engine()`);
   `Execute()` sets the exit code
 * `errors.go` - `handleError()`, `errCancelled`, `errReported`, `exitCodeError`, and the test
-  seams `newEngine` (= `compose.New`), `openURL`, `confirm`, `confirmOrCancel`
+  seams `newEngine` (= `compose.New`), `shippedCatalog` (= `catalog.Embedded`), `openURL`,
+  `confirm`, `confirmOrCancel`
 * `helpers.go` - service lookup (`installedService`, `prepareService`, `unknownServiceError` with
   close matches), `requireMember`, `notCreatedError`/`notRunningError`, format flags
   (`addFormatFlag`, `wantsJSON`), and the bulk machinery (`addBulkFlags`, `bulkSpec`, `runBulk`)
@@ -143,7 +144,9 @@ map of the code.
   / `ps` output) in `test/fixtures/compose/`
 * `cmd/harness_test.go` - `newHarness(t)`: temp config dir with fixture services (postgres,
   redis, a 3-member `stack`), a `FakeRunner` behind `newEngine`, scripted prompt answers,
-  stubbed `openURL` / `runEditor` / `stdioIsTerminal`; `run(...)` returns exit code + stdout/stderr
+  stubbed `openURL` / `runEditor` / `stdioIsTerminal`, and a fixed test catalog behind the
+  `shippedCatalog` seam (`testCatalogServices`: eight real folders), so adding a catalog service
+  changes no cmd test; `run(...)` returns exit code + stdout/stderr
 * `cmd/testdata/*.golden` - exact expected `ls` / `show` table output; `go test ./cmd -update`
   rewrites them (review the diff before committing)
 * Tests never open sockets or start processes: the engine runs on a `FakeRunner`

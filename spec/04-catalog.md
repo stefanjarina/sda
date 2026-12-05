@@ -34,7 +34,10 @@ violation fails CI.
    hand-run files still work: `POSTGRES_PASSWORD: ${SDA_PASSWORD:-Start123++}`.
 6. **Published ports through variables:** `"${SDA_PORT_<CONTAINER>:-<HOST>}:<CONTAINER>"` for
    single-member services; `SDA_PORT_<MEMBER>_<CONTAINER>` (upper-case, `-` → `_`) in
-   multi-member stacks unless upstream already has a variable. Short syntax, no host IP (D18).
+   multi-member stacks. Short syntax, no host IP (D18). *As implemented:* the convention test
+   requires these names in upstream stacks too (an earlier draft allowed keeping upstream's own
+   variable, e.g. Supabase's `POSTGRES_PORT`, which upstream also uses as an internal port); the
+   renaming is listed in the stack's header comment.
 7. **Only entry members publish ports.** Internal members use `expose:` or nothing.
 8. **Data in named volumes**, declared under top-level `volumes:` with short names (`data`,
    `config`), so `rm --volumes` (`down --volumes`) cleans everything. Bind mounts are allowed
@@ -61,9 +64,12 @@ violation fails CI.
 
 Multi-member stacks taken from upstream (Supabase, Appwrite, ...) keep upstream's `compose.yaml`,
 `.env` and companion files **byte-identical where possible**, so a catalog update is "drop in the
-new upstream files". Adaptations that are unavoidable (removing `container_name:`, `build:`,
-binding to sda variables) are listed in the header comment of `compose.yaml` so they can be
-reapplied on the next update. `sda.yaml` holds everything sda-specific.
+new upstream files". Adaptations that are unavoidable (removing `container_name:`, `restart:`,
+`build:`, binding ports to sda variables, turning data bind mounts into named volumes, making the
+remaining bind mounts read-only) are listed in the header comment of `compose.yaml` so they can
+be reapplied on the next update. `sda.yaml` holds everything sda-specific. Upstream stacks keep
+their own credentials in `.env` and need not use `SDA_PASSWORD` (so `up --password` does not
+apply to them).
 
 ## Conversion of the v1 services
 
@@ -114,9 +120,27 @@ Rules for the conversion work:
 
 ## Flagship multi-container stacks
 
-Deferred (README Q1). Requirements on whichever are chosen:
+Requirements (former README Q1): at least one ships before the v2 release; it has more than one
+entry member, at least one internal member, and an endpoint that uses `{{env}}`, so the member
+selector, endpoints, `forward` and template features are exercised by the catalog tests and a
+manual smoke test.
 
-- At least one ships before the v2 release.
-- It has more than one entry member, at least one internal member, and an endpoint that uses
-  `{{env}}`, so the member selector, endpoints, `forward` and template features are exercised by
-  the catalog tests and a manual smoke test.
+**Shipped in phase 5: `supabase`** (D27), from upstream `supabase/docker` at commit `9140cc7`
+(2026-12-04). That upstream version moved Logflare/Vector into an optional
+`docker-compose.logs.yml` and uses Envoy as the default gateway, so the main file has 11 members:
+
+| Member | Role | Notes |
+| :----- | :--- | :---- |
+| `api-gw` | entry, primary | Envoy; REST, Auth, Storage, Realtime, Functions and Studio (basic auth) on host port 8000 |
+| `supavisor` | entry | Postgres pooler; session mode on host port **54322** (upstream: `POSTGRES_PORT`, 5432, which would clash with the `postgres` service), transaction mode on 6543 |
+| `db`, `studio`, `auth`, `rest`, `realtime`, `storage`, `imgproxy`, `meta`, `functions` | internal | reached through `api-gw`, `forward`, `exec` or `connect supabase db` |
+
+Adaptations (also in the `compose.yaml` header): no `name:` / `container_name:` / `restart:`;
+ports through `SDA_PORT_API_GW_8000`, `SDA_PORT_SUPAVISOR_5432`, `SDA_PORT_SUPAVISOR_6543`; named
+volumes `db-data`, `storage`, `snippets` instead of `./volumes/...` bind mounts; `:ro` on the db
+init scripts and the functions folder; in `.env`, `COMPOSE_FILE` is commented out and
+`SUPABASE_PUBLIC_URL` / `API_EXTERNAL_URL` follow `${SDA_PORT_API_GW_8000:-8000}`, so a remapped
+gateway port reaches Studio and Auth. Not shipped: the optional `docker-compose.*.yml` files, the
+Kong/logs/proxy configs and upstream's shell scripts. The `.env` secrets are upstream's demo
+values; its demo JWTs expire on 2027-01-11, so the catalog must take a newer upstream `.env` (or
+regenerate them) before then.
