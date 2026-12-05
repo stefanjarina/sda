@@ -11,9 +11,12 @@
 # `sda url supabase db` prints the connection string, `sda connect supabase`
 # opens psql inside the db member.
 #
-# The secrets in .env are upstream's public demo values (the demo JWTs expire
-# 2027-01-11): change them in .env, or generate new ones with upstream's
-# utils/generate-keys.sh, before exposing the stack to anyone.
+# The secrets in .env are upstream's public sample values. ANON_KEY and
+# SERVICE_ROLE_KEY are the stack's own API keys (JWTs signed with JWT_SECRET,
+# checked only by these containers); the sample ones expire on 2027-01-09
+# 23:00 UTC, after which API calls with them fail with "JWT expired". Change the
+# secrets in .env, or generate new ones with upstream's utils/generate-keys.sh,
+# before exposing the stack to anyone.
 #
 # Adaptations to reapply when updating from upstream:
 #   - removed the top-level name:, every container_name: and restart:, and the

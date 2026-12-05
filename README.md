@@ -358,9 +358,10 @@ Generated from the catalog's `sda.yaml` and `compose.yaml` files (host ports are
   volumes. Studio and the APIs are on http://localhost:8000 (sign in with `DASHBOARD_USERNAME` /
   `DASHBOARD_PASSWORD` from the service's `.env`); Postgres is reached through the Supavisor
   pooler on 54322 (session) and 6543 (transaction), `sda url supabase db`. Its secrets are
-  upstream's public demo values: change them in `.env` (`sda config path supabase` shows the
-  folder) before showing the stack to anyone; the demo JWTs (`ANON_KEY`, `SERVICE_ROLE_KEY`)
-  expire on 2027-01-11. sda's `--password` does not apply to it.
+  upstream's public sample values: change them in `.env` (`sda config path supabase` shows the
+  folder) before showing the stack to anyone. `ANON_KEY` and `SERVICE_ROLE_KEY` are the stack's
+  own API keys (JWTs signed with `JWT_SECRET`, checked only by its containers); the sample ones
+  expire on 2027-01-09, after which API calls with them return "JWT expired". sda's `--password` does not apply to it.
 
 ## Development
 

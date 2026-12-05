@@ -141,6 +141,7 @@ volumes `db-data`, `storage`, `snippets` instead of `./volumes/...` bind mounts;
 init scripts and the functions folder; in `.env`, `COMPOSE_FILE` is commented out and
 `SUPABASE_PUBLIC_URL` / `API_EXTERNAL_URL` follow `${SDA_PORT_API_GW_8000:-8000}`, so a remapped
 gateway port reaches Studio and Auth. Not shipped: the optional `docker-compose.*.yml` files, the
-Kong/logs/proxy configs and upstream's shell scripts. The `.env` secrets are upstream's demo
-values; its demo JWTs expire on 2027-01-11, so the catalog must take a newer upstream `.env` (or
-regenerate them) before then.
+Kong/logs/proxy configs and upstream's shell scripts. The `.env` secrets are upstream's sample
+values; its sample API keys (`ANON_KEY`, `SERVICE_ROLE_KEY`: JWTs signed with `JWT_SECRET`)
+expire on 2027-01-09 23:00 UTC. Kept as upstream ships them (decided 2026-12-05); a newer
+upstream `.env` is expected to bring fresh ones.
