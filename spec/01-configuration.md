@@ -61,7 +61,8 @@ portConflict: fail                  # fail | increment | random
 - Unknown keys: error in `config validate`, warning (stderr, text mode only) on normal commands.
 - A missing key takes its default. A missing file is created from the embedded default on first
   run (see below).
-- Decoded with a private viper instance, as v1 `parseConfig()` does.
+- Decoded with `go.yaml.in/yaml/v3` + `mapstructure` (no viper, no env overrides), which reports
+  unknown keys by their exact path (`connect[1].clii`); the service `sda.yaml` uses the same decoder.
 
 ## Service metadata (`sda.yaml`)
 
@@ -201,6 +202,7 @@ Computed by comparing three things: the embedded catalog (C), the manifest (M), 
 | `retired` | in M, not in C, on disk | Shipped by an older sda, dropped from the catalog. Left alone. |
 | (dropped) | in M, not in C, not on disk | Nothing to show; the manifest entry is deleted on the next manifest write. |
 | `custom` | on disk, not in C or M | User's own service. |
+| `current` / `modified` | in C, on disk, not in M | Manifest lost or folder created by hand: `current` when D = C, else `modified`, so it is never overwritten silently. |
 
 "D = M" compares only the files listed in M plus any catalog file absent on disk; local files and
 extra files are ignored. A shipped file deleted by the user counts as a modification.
