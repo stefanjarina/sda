@@ -233,6 +233,32 @@ func TestStates(t *testing.T) {
 	}
 }
 
+// A newer catalog adds a file to an installed service: outdated while the
+// path is free (or already holds the same content), conflict when the user
+// has their own file there, which an upgrade would overwrite.
+func TestStateCatalogAddsFile(t *testing.T) {
+	dir := installV1(t)
+	catV3 := catalog.New(fstest.MapFS{
+		"db/compose.yaml":    {Data: []byte(composeV1)},
+		"db/sda.yaml":        {Data: []byte(metaV1)},
+		"db/.env":            {Data: []byte("A=1\n")},
+		"db/init.sql":        {Data: []byte("CREATE TABLE t;\n")},
+		"cache/compose.yaml": {Data: []byte("services: {cache: {}}\n")},
+	})
+	s := openStore(t, dir, catV3)
+	if st := stateOf(t, s, "db"); st != StateOutdated {
+		t.Errorf("new catalog file, untouched folder: %s, want outdated", st)
+	}
+	editFile(t, dir, "services/db/init.sql", "CREATE TABLE t;\n")
+	if st := stateOf(t, s, "db"); st != StateOutdated {
+		t.Errorf("new catalog file already on disk, same content: %s, want outdated", st)
+	}
+	editFile(t, dir, "services/db/init.sql", "mine\n")
+	if st := stateOf(t, s, "db"); st != StateConflict {
+		t.Errorf("new catalog file collides with a user file: %s, want conflict", st)
+	}
+}
+
 func TestStateCatalogFolderWithoutManifest(t *testing.T) {
 	dir := installV1(t)
 	must(t, os.Remove(ManifestPath(dir)))

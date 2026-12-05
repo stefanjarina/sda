@@ -253,6 +253,37 @@ func TestConfigResetUpgrade(t *testing.T) {
 	h.run("config", "reset", "--json").expect(t, 0) // nothing to do: no prompt
 }
 
+// A file the catalog adds to an untouched service is upgraded in; the same
+// path holding the user's own file is a conflict that reset leaves alone.
+func TestConfigCatalogAddsFile(t *testing.T) {
+	h := newHarness(t)
+	store := catalogEnv(t, h)
+	delete(store.Manifest.Services["mongodb"].Files, "sda.yaml")
+	if err := os.Remove(h.svcFile("mongodb", "sda.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
+	}
+	h.run("config", "diff", "mongodb").ok(t).contains(t, "outdated   mongodb", "sda.yaml (new in catalog)")
+
+	writeFile(t, h.svcFile("mongodb", "sda.yaml"), "name: mine\n")
+	h.run("config", "diff", "mongodb").ok(t).contains(t, "conflict   mongodb", "sda.yaml (changed by you and in catalog)")
+	h.run("config", "reset", "-y").ok(t).contains(t, "Skipped mongodb (conflict")
+	if h.readFile(h.svcFile("mongodb", "sda.yaml")) != "name: mine\n" {
+		t.Error("reset overwrote the user's file")
+	}
+
+	if err := os.Remove(h.svcFile("mongodb", "sda.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	h.run("config", "reset", "-y").ok(t).contains(t, "Upgraded 'mongodb'")
+	want, _ := testCatalog().ReadFile("mongodb", "sda.yaml")
+	if h.readFile(h.svcFile("mongodb", "sda.yaml")) != string(want) {
+		t.Error("new catalog file not added by the upgrade")
+	}
+}
+
 func TestConfigResetServices(t *testing.T) {
 	h := newHarness(t)
 	catalogEnv(t, h)

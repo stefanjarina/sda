@@ -178,7 +178,8 @@ func diffFiles(store *config.Store, name string, st config.State) ([]diffFile, e
 			if !inD {
 				files = append(files, diffFile{p, changeAddedInCatalog})
 			} else if d != c {
-				files = append(files, diffFile{p, changeChanged})
+				// The user's own file at a path the catalog now ships.
+				files = append(files, diffFile{p, changeChangedByBoth})
 			}
 		case catalogChanged && !inC:
 			files = append(files, diffFile{p, changeRemovedInCatalog})

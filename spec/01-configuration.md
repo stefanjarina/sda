@@ -204,8 +204,11 @@ Computed by comparing three things: the embedded catalog (C), the manifest (M), 
 | `custom` | on disk, not in C or M | User's own service. |
 | `current` / `modified` | in C, on disk, not in M | Manifest lost or folder created by hand: `current` when D = C, else `modified`, so it is never overwritten silently. |
 
-"D = M" compares only the files listed in M plus any catalog file absent on disk; local files and
-extra files are ignored. A shipped file deleted by the user counts as a modification.
+"D = M" compares only the files listed in M; local files and extra files are ignored. A shipped
+file deleted by the user counts as a modification. A file a newer catalog adds (in C, not in M)
+counts only when the disk already has a different file at that path (the user's own file, which
+an upgrade would overwrite: `conflict`); absent on disk, the service stays `outdated` and the
+upgrade adds it.
 
 The manifest **keeps the entry of a service whose folder the user deleted**; that is what
 separates `removed` (you deleted it, sda leaves it deleted) from `new` (you have never seen it).

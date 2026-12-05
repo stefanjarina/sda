@@ -181,9 +181,12 @@ func (s *Store) State(name string) (State, error) {
 	}
 }
 
-// diskMatches reports whether every file in want has that hash on disk and
-// every catalog file exists on disk. Local and extra files are ignored; a
-// deleted shipped file is a modification.
+// diskMatches reports whether every file in want has that hash on disk.
+// Local and extra files are ignored; a deleted shipped file is a
+// modification. A catalog file missing from want (added by a newer catalog)
+// counts only when the disk has a different file at its path: absent, the
+// upgrade simply adds it; different, the upgrade would overwrite the user's
+// file.
 func (s *Store) diskMatches(name string, want, catHashes map[string]string) (bool, error) {
 	dir := ServiceDir(s.Dir, name)
 	for rel, hash := range want {
@@ -195,11 +198,15 @@ func (s *Store) diskMatches(name string, want, catHashes map[string]string) (boo
 			return false, nil
 		}
 	}
-	for rel := range catHashes {
+	for rel, hash := range catHashes {
 		if _, listed := want[rel]; listed {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+		got, err := hashDiskFile(dir, rel)
+		if err != nil {
+			return false, err
+		}
+		if got != "" && got != hash {
 			return false, nil
 		}
 	}
