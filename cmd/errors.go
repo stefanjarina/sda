@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/utils"
 )
@@ -30,6 +31,10 @@ func (e exitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.c
 // newEngine builds the compose engine used by commands. Tests replace it
 // with one backed by a dockertest.FakeRunner.
 var newEngine = compose.New
+
+// shippedCatalog is the catalog the binary ships. Tests replace it with a
+// fixed set of services, so adding a catalog service changes no cmd test.
+var shippedCatalog = catalog.Embedded
 
 // openURL opens a URL in the browser. Tests replace it.
 var openURL = utils.OpenURL

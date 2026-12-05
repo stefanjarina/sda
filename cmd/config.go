@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
@@ -46,7 +45,7 @@ still work when it is broken.`,
 
 // openStore opens the catalog store of the config directory.
 func openStore() (*config.Store, error) {
-	return config.OpenStore(configDir(), catalog.Embedded(), GitTag)
+	return config.OpenStore(configDir(), shippedCatalog(), GitTag)
 }
 
 // catalogServiceState returns the state of name, with "Unknown service"

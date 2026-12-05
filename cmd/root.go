@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
@@ -120,7 +119,7 @@ func initializeConfig() error {
 	if err := os.MkdirAll(configDir(), 0700); err != nil {
 		return fmt.Errorf("Error creating config directory: %v", err)
 	}
-	if _, err := config.Initialize(cfgFile, catalog.Embedded(), GitTag); err != nil {
+	if _, err := config.Initialize(cfgFile, shippedCatalog(), GitTag); err != nil {
 		return err
 	}
 	return nil
@@ -155,7 +154,7 @@ func loadApp() error {
 			warnf("%s", w.Message)
 		}
 	}
-	store, err := config.OpenStore(g.Dir, catalog.Embedded(), GitTag)
+	store, err := config.OpenStore(g.Dir, shippedCatalog(), GitTag)
 	if err != nil {
 		return err
 	}

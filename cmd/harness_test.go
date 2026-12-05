@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,14 +15,41 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/spf13/viper"
 
+	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/compose/dockertest"
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/utils"
 )
+
+// testCatalogServices is the catalog the harness ships instead of the
+// embedded one: real service folders copied from it, so commands see real
+// files, but a fixed set, so adding a service to the catalog changes no cmd
+// test or golden file.
+var testCatalogServices = []string{"cassandra", "mariadb", "mongodb", "mysql", "postgres", "qdrant", "redis", "valkey"}
+
+var testCatalog = sync.OnceValue(func() *catalog.Catalog {
+	src := catalog.Embedded().FS()
+	m := fstest.MapFS{}
+	for _, name := range testCatalogServices {
+		err := fs.WalkDir(src, name, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			data, err := fs.ReadFile(src, path)
+			m[path] = &fstest.MapFile{Data: data, Mode: 0o644}
+			return err
+		})
+		if err != nil {
+			panic(fmt.Sprintf("test catalog: %s: %v", name, err))
+		}
+	}
+	return catalog.New(m)
+})
 
 var update = flag.Bool("update", false, "rewrite golden files in testdata/")
 
@@ -153,7 +181,8 @@ func newHarness(t *testing.T) *harness {
 	h.model("redis", redisModel, redisRaw)
 	h.model("stack", stackModel, stackRaw)
 
-	oldEngine, oldConfirm, oldOpen, oldEditor, oldTTY := newEngine, confirm, openURL, runEditor, stdioIsTerminal
+	oldEngine, oldConfirm, oldOpen, oldEditor, oldTTY, oldCatalog := newEngine, confirm, openURL, runEditor, stdioIsTerminal, shippedCatalog
+	shippedCatalog = testCatalog
 	newEngine = func(g *config.Global) (*compose.Engine, error) {
 		e, err := compose.NewWithRunner(g, h.fake)
 		if err != nil {
@@ -185,7 +214,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	stdioIsTerminal = func() bool { return false }
 	t.Cleanup(func() {
-		newEngine, confirm, openURL, runEditor, stdioIsTerminal = oldEngine, oldConfirm, oldOpen, oldEditor, oldTTY
+		newEngine, confirm, openURL, runEditor, stdioIsTerminal, shippedCatalog = oldEngine, oldConfirm, oldOpen, oldEditor, oldTTY, oldCatalog
 		viper.Reset()
 		cfgFile = ""
 		app = nil

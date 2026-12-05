@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stefanjarina/sda/internal/catalog"
 	"github.com/stefanjarina/sda/internal/compose"
 )
 
@@ -116,7 +115,7 @@ func TestLsAvailableSummary(t *testing.T) {
 	// No manifest: every catalog service but postgres/redis is new.
 	res := h.run("ls", "-a", "--no-color").ok(t)
 	lines := strings.Split(strings.TrimSpace(res.stdout), "\n")
-	want := fmt.Sprintf("%d new services in the catalog (sda ls --catalog)", catalogSize(t)-2)
+	want := fmt.Sprintf("%d new services in the catalog (sda ls --catalog)", len(testCatalogServices)-2)
 	if last := lines[len(lines)-1]; !strings.HasPrefix(last, want) {
 		t.Errorf("summary = %q", last)
 	}
@@ -132,7 +131,7 @@ func TestLsCatalog(t *testing.T) {
 	if len(h.fake.Calls()) != 0 {
 		t.Errorf("ls --catalog must not call docker: %v", h.fake.Commands())
 	}
-	n := catalogSize(t)
+	n := len(testCatalogServices)
 	items := decodeJSON[[]catalogItem](t, h.run("ls", "--catalog", "--json").ok(t).stdout)
 	status := map[string]string{}
 	for _, it := range items {
@@ -433,14 +432,4 @@ func TestEject(t *testing.T) {
 	if doc["name"] != "postgres" || !strings.Contains(doc["compose"], "name: sda-postgres") {
 		t.Errorf("doc = %v", doc)
 	}
-}
-
-// catalogSize is the number of services the binary ships.
-func catalogSize(t *testing.T) int {
-	t.Helper()
-	names, err := catalog.Embedded().List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return len(names)
 }

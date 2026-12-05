@@ -170,7 +170,7 @@ func TestConfigValidateRenderErrors(t *testing.T) {
 // states: valkey outdated, qdrant modified, mysql conflict, cassandra removed.
 func catalogEnv(t *testing.T, h *harness) *config.Store {
 	t.Helper()
-	store, err := config.OpenStore(h.dir, catalog.Embedded(), "test")
+	store, err := config.OpenStore(h.dir, testCatalog(), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestConfigResetUpgrade(t *testing.T) {
 	h.answer(true)
 	res := h.run("config", "reset").ok(t)
 	res.contains(t, "Backup: ", "Upgraded 'valkey'", "Skipped mysql (conflict; restore it with sda config reset mysql)", "Skipped qdrant (modified")
-	want, _ := catalog.Embedded().ReadFile("valkey", "compose.yaml")
+	want, _ := testCatalog().ReadFile("valkey", "compose.yaml")
 	if h.readFile(h.svcFile("valkey", "compose.yaml")) != string(want) {
 		t.Error("valkey not upgraded")
 	}
