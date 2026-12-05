@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"regexp"
 	"strconv"
@@ -74,13 +75,13 @@ var createCmd = &cobra.Command{
 		customEnvVars, _ := cmd.Flags().GetStringSlice("env")
 
 		// Validate custom flags
-		if len(customPorts) > 0 {
-			portPattern := regexp.MustCompile(`^(\d+):(\d+)$|^(\d+\.\d+\.\d+\.\d+):(\d+):(\d+)$`)
-			for _, port := range customPorts {
-				if !portPattern.MatchString(port) {
-					utils.ErrorAndExit(fmt.Sprintf("Invalid port format: %s (expected HOST:CONTAINER or IP:HOST:CONTAINER)", port))
-				}
+		var customPortMappings []config.PortMapping
+		for _, port := range customPorts {
+			mapping, err := parsePortMapping(port)
+			if err != nil {
+				utils.ErrorAndExit(err.Error())
 			}
+			customPortMappings = append(customPortMappings, mapping)
 		}
 
 		if len(customVolumes) > 0 {
@@ -129,23 +130,8 @@ var createCmd = &cobra.Command{
 		}
 
 		// Apply custom overrides to a copy so CONFIG stays as loaded.
-		if len(customPorts) > 0 {
-			var portMappings []config.PortMapping
-			for _, port := range customPorts {
-				parts := strings.Split(port, ":")
-				if len(parts) == 2 {
-					// HOST:CONTAINER format
-					host, _ := strconv.Atoi(parts[0])
-					container, _ := strconv.Atoi(parts[1])
-					portMappings = append(portMappings, config.PortMapping{Host: host, Container: container})
-				} else if len(parts) == 3 {
-					// IP:HOST:CONTAINER format (ignore IP for now, just use HOST:CONTAINER)
-					host, _ := strconv.Atoi(parts[1])
-					container, _ := strconv.Atoi(parts[2])
-					portMappings = append(portMappings, config.PortMapping{Host: host, Container: container})
-				}
-			}
-			override.Docker.PortMappings = portMappings
+		if len(customPortMappings) > 0 {
+			override.Docker.PortMappings = customPortMappings
 		}
 
 		if len(customVolumes) > 0 {
@@ -277,7 +263,66 @@ func init() {
 	createCmd.Flags().Bool("recreate", false, "Remove existing container before creating")
 	createCmd.Flags().Bool("volumes", false, "Also remove volumes when recreating (requires --recreate)")
 	createCmd.Flags().Bool("build", false, "Build images before starting (compose services only)")
-	createCmd.Flags().StringSlice("port", nil, "Port mapping (HOST:CONTAINER, can be specified multiple times)")
+	createCmd.Flags().StringSlice("port", nil, "Port mapping (HOST:CONTAINER or IP:HOST:CONTAINER, can be specified multiple times)")
 	createCmd.Flags().StringSlice("volume", nil, "Volume mapping (SOURCE:TARGET, can be specified multiple times)")
 	createCmd.Flags().StringSliceP("env", "e", nil, "Environment variable (KEY=VALUE, can be specified multiple times)")
+}
+
+// parsePortMapping parses a --port value in HOST:CONTAINER or IP:HOST:CONTAINER
+// form. IPv6 addresses must be bracketed ([::1]:5432:5432), as with docker.
+// Ports must be in 1-65535 and the IP must be a valid address.
+func parsePortMapping(value string) (config.PortMapping, error) {
+	invalid := func(reason string) (config.PortMapping, error) {
+		return config.PortMapping{}, fmt.Errorf("Invalid port mapping '%s': %s (expected HOST:CONTAINER or IP:HOST:CONTAINER)", value, reason)
+	}
+
+	var hostIP, rest string
+	if strings.HasPrefix(value, "[") {
+		end := strings.Index(value, "]:")
+		if end < 0 {
+			return invalid("unterminated IPv6 address")
+		}
+		hostIP, rest = value[1:end], value[end+2:]
+		if ip := net.ParseIP(hostIP); ip == nil || ip.To4() != nil {
+			return invalid(fmt.Sprintf("'%s' is not a valid IPv6 address", hostIP))
+		}
+	} else {
+		parts := strings.Split(value, ":")
+		switch len(parts) {
+		case 2:
+			rest = value
+		case 3:
+			hostIP, rest = parts[0], parts[1]+":"+parts[2]
+			if ip := net.ParseIP(hostIP); ip == nil || ip.To4() == nil {
+				return invalid(fmt.Sprintf("'%s' is not a valid IPv4 address (bracket IPv6 addresses, e.g. [::1])", hostIP))
+			}
+		default:
+			return invalid("wrong number of ':'-separated parts")
+		}
+	}
+
+	ports := strings.Split(rest, ":")
+	if len(ports) != 2 {
+		return invalid("wrong number of ':'-separated parts")
+	}
+	host, err := parsePort(ports[0])
+	if err != nil {
+		return invalid(fmt.Sprintf("host %v", err))
+	}
+	container, err := parsePort(ports[1])
+	if err != nil {
+		return invalid(fmt.Sprintf("container %v", err))
+	}
+	return config.PortMapping{HostIP: hostIP, Host: host, Container: container}, nil
+}
+
+func parsePort(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil || strings.HasPrefix(s, "+") || strings.HasPrefix(s, "-") {
+		return 0, fmt.Errorf("port '%s' is not a number", s)
+	}
+	if n < 1 || n > 65535 {
+		return 0, fmt.Errorf("port %d is out of range 1-65535", n)
+	}
+	return n, nil
 }

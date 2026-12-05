@@ -160,6 +160,7 @@ services:
       portMappings:
         - host: 5432
           container: 5432
+          # hostIp: 127.0.0.1  # optional: bind to one host interface (default: all)
       volumes:
         - source: '{{.NAME}}'
           target: /var/lib/postgresql
@@ -212,7 +213,7 @@ sda create [service] [flags]
   --recreate        # Recreate if exists
   --volumes         # Remove volumes when recreating
   --no-start        # Create but don't start
-  --port HOST:CONTAINER  # Override port mapping (docker only)
+  --port [IP:]HOST:CONTAINER  # Override port mapping (docker only); IP binds one interface, IPv6 bracketed ([::1]:5432:5432); ports 1-65535
   --volume SRC:TGT  # Override volume mapping (docker only)
   --env KEY=VALUE   # Override environment variable (docker only)
   --network NAME    # Override network (docker only)

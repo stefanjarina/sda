@@ -207,3 +207,35 @@ func TestBuildCreateArgs_CustomAppCommandsBadTemplate(t *testing.T) {
 		t.Fatal("expected error for unknown template key")
 	}
 }
+
+func TestBuildCreateArgs_PortHostIP(t *testing.T) {
+	service := &config.Service{
+		Name: "postgres",
+		Docker: config.Docker{
+			ImageName: "postgres",
+			PortMappings: []config.PortMapping{
+				{Host: 5432, Container: 5432},
+				{HostIP: "127.0.0.1", Host: 15432, Container: 5432},
+				{HostIP: "::1", Host: 25432, Container: 5432},
+			},
+		},
+	}
+	service.Version = "latest"
+
+	got, err := buildCreateArgs(service, "sda-postgres", "", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []string{
+		"create", "--name", "sda-postgres",
+		"--publish", "5432:5432",
+		"--publish", "127.0.0.1:15432:5432",
+		"--publish", "[::1]:25432:5432",
+		"postgres:latest",
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("buildCreateArgs() =\n  %v\nwant\n  %v", got, want)
+	}
+}
