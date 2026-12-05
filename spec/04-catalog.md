@@ -1,0 +1,110 @@
+# 04 — Catalog
+
+The catalog is the product (see the ideation doc, "Tool niche"). This document fixes the
+conventions every shipped service follows and how the 40 v1 services are converted.
+
+## Location
+
+```text
+internal/catalog/
+├── catalog.go            # //go:embed all:services ; FS, List(), Files(name)
+├── default-sda.yaml      # global sda.yaml written on first run
+└── services/
+    ├── postgres/{compose.yaml, sda.yaml}
+    └── ...
+```
+
+`cmd/defaultConfig.yaml` is deleted once the conversion is done.
+
+## Conventions for shipped services
+
+Checked by `internal/catalog` tests (see [05 › Testing](05-implementation.md#testing)), so a
+violation fails CI.
+
+### compose.yaml
+
+1. File name `compose.yaml`. No top-level `name:` (sda passes `-p`). No `version:`.
+2. **No `build:`**, no `container_name:`, no `profiles:` (sda would not activate them).
+3. **Never mention the shared network** (D9). Members use the implicit `default` network unless
+   the upstream file says otherwise.
+4. **Image tag through `SDA_VERSION`** for single-member services:
+   `image: postgres:${SDA_VERSION:-latest}`; the default is the v1 `defaultVersion`. Multi-member
+   stacks pin their tags (upstream practice) and may skip `SDA_VERSION`.
+5. **Passwords through `SDA_PASSWORD`** with the v1 default as fallback, so `eject`-ed or
+   hand-run files still work: `POSTGRES_PASSWORD: ${SDA_PASSWORD:-Start123++}`.
+6. **Published ports through variables:** `"${SDA_PORT_<CONTAINER>:-<HOST>}:<CONTAINER>"` for
+   single-member services; `SDA_PORT_<MEMBER>_<CONTAINER>` (upper-case, `-` → `_`) in
+   multi-member stacks unless upstream already has a variable. Short syntax, no host IP (D18).
+7. **Only entry members publish ports.** Internal members use `expose:` or nothing.
+8. **Data in named volumes**, declared under top-level `volumes:` with short names (`data`,
+   `config`), so `rm --volumes` (`down --volumes`) cleans everything. Bind mounts are allowed
+   only for read-only companion files inside the service folder (`./init.sql:/docker-entrypoint-initdb.d/init.sql:ro`)
+   and for host sockets (`/var/run/docker.sock`, Portainer).
+9. **Healthchecks** for every entry member where the image has a usable probe (`pg_isready`,
+   `redis-cli ping`, `mysqladmin ping`, HTTP `/health` with `wget`/`curl` if present in the
+   image). `up` waits on them (D15). Where no probe exists, omit it: `--wait` then waits for
+   the running state.
+10. `restart:` is not set (v1 containers had no restart policy; dev services should not come back
+    after a reboot unless the user wants it, which they can add in `compose.override.yaml`).
+11. A short header comment: what the service is, the upstream source for multi-member stacks, and
+    any one-time setup (e.g. Couchbase cluster init), carried over from v1 comments.
+
+### sda.yaml
+
+1. `name`, `description`, `category` always set.
+2. `primary` set for multi-member stacks; omitted for single-member services.
+3. Every service with a v1 `connectionString` has an `endpoints` entry; every service with a v1
+   `cliConnectCommand` / `webConnectUrl` has a `connect` entry.
+4. Templates render against the default resolved model (tested).
+
+### Upstream stacks
+
+Multi-member stacks taken from upstream (Supabase, Appwrite, ...) keep upstream's `compose.yaml`,
+`.env` and companion files **byte-identical where possible**, so a catalog update is "drop in the
+new upstream files". Adaptations that are unavoidable (removing `container_name:`, `build:`,
+binding to sda variables) are listed in the header comment of `compose.yaml` so they can be
+reapplied on the next update. `sda.yaml` holds everything sda-specific.
+
+## Conversion of the v1 services
+
+Mechanical mapping from a v1 `cmd/defaultConfig.yaml` entry to a folder:
+
+| v1 field | v2 location |
+| :------- | :---------- |
+| `name` | folder name |
+| `outputName` | `sda.yaml` `name` |
+| (comment above the entry) | `compose.yaml` header comment |
+| `defaultVersion` + `docker.imageName` | `image: <imageName>:${SDA_VERSION:-<defaultVersion>}` |
+| `hasPassword`, `customPassword` | dropped (detected / `override.env`) |
+| `docker.envVars` | `environment:` map; `{{.PASSWORD}}` → `${SDA_PASSWORD:-Start123++}`; `{{.NAME}}` → literal service name |
+| `docker.portMappings` (`host`, `container`, `hostIp`) | `ports:` `"${SDA_PORT_<container>:-<host>}:<container>"` (`hostIp` kept as a literal prefix if set) |
+| `docker.volumes` `isNamed: true` | named volume; `{{.NAME}}` / `{{.NAME}}-data` → `data`, `{{.NAME}}-config` → `config` |
+| `docker.volumes` `isNamed: false` | bind mount (only the Docker socket in v1) |
+| `docker.volumes[].options` | appended (`:ro`) |
+| `docker.isPersistent` | dropped (implied by volumes) |
+| `docker.additionalDockerArguments` | the matching compose key: `--ulimit nofile=262144:262144` → `ulimits: {nofile: {soft: 262144, hard: 262144}}`; `--hostname x` → `hostname: x` (`sda-rabbitmq` becomes `rabbitmq`); others case by case |
+| `docker.customAppCommands` | `command:` as a list; v1 items that contain spaces (`--smp 1`, `redpanda start`) are split into separate list entries |
+| `cliConnectCommand` | `sda.yaml` `connect[0].cli` |
+| `webConnectUrl` | `sda.yaml` `connect[0].web`, rewritten as a template: `http://localhost:8888` → `http://{{.HOST}}:{{port 8080}}` |
+| `connectionString` | `sda.yaml` `endpoints[0].url`; `{{.PORT}}` → `{{port <first container port>}}` |
+| section comments (`# --- SQL ---`) | `sda.yaml` `category` |
+
+Rules for the conversion work:
+
+- Done by a throw-away generator (`bin/convert-catalog/main.go`, deleted after phase 3) that
+  reads `cmd/defaultConfig.yaml` and writes the folders, followed by **manual review of each
+  service** (healthchecks, comments, command splitting). The generator is not shipped.
+- Behaviour parity check per service: `sda up <svc>` on v2 publishes the same host ports,
+  uses the same image tag and the same password as v1, and its endpoint renders to the same string
+  as v1 `sda url <svc>`. Recorded as a checklist in `spec/phase_3-parity.md`, committed with phase 3.
+- `adminer`: its v1 comment ("use the container name sda-postgres as the server") becomes "use
+  the service name (`postgres`, `mysql`, ...) as the server", matching the shared-network aliases.
+
+## Flagship multi-container stacks
+
+Deferred (README Q1). Requirements on whichever are chosen:
+
+- At least one ships before the v2 release.
+- It has more than one entry member, at least one internal member, and an endpoint that uses
+  `{{env}}`, so the member selector, endpoints, `forward` and template features are exercised by
+  the catalog tests and a manual smoke test.
