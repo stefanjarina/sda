@@ -7,7 +7,6 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
-	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/docker"
 	"github.com/stefanjarina/sda/internal/utils"
 )
@@ -52,17 +51,10 @@ var listCmd = &cobra.Command{
 
 		switch mode {
 		case listCompose:
-			for _, svc := range config.CONFIG.Services {
-				if svc.IsComposeService() {
-					services = append(services, docker.ServiceInfo{
-						Name:       svc.Name,
-						Status:     "compose",
-						Image:      "compose",
-						Version:    "n/a",
-						Ports:      []string{},
-						StatusIcon: "📦",
-					})
-				}
+			var listErr error
+			services, listErr = client.ListCompose()
+			if listErr != nil {
+				utils.ErrorAndExit(fmt.Sprintf("Failed to list compose services: %v", listErr))
 			}
 		case listAvailable:
 			services = client.ListAvailable()
@@ -122,6 +114,11 @@ var listCmd = &cobra.Command{
 				}
 			}
 
+			containerCell := s.ContainerName
+			if s.Compose {
+				containerCell = "(compose)"
+			}
+
 			if available {
 				fmt.Fprintf(w, "%s\t%s\t%s\t\n",
 					s.Name,
@@ -132,7 +129,7 @@ var listCmd = &cobra.Command{
 					s.Name,
 					statusCell,
 					s.Version,
-					s.ContainerName,
+					containerCell,
 					ports)
 			}
 		}

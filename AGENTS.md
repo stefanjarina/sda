@@ -71,6 +71,12 @@ Located in `internal/docker/`:
   * `ComposeStop()` - `docker compose stop`
   * `ComposeDown()` - `docker compose down --remove-orphans [--volumes]`
   * `ComposeLogs()` - `docker compose logs [--follow]`
+* `compose_status.go` - Compose project status via `docker compose ls --all --format json`
+  * `ListCompose()` - every configured compose service with its real state (`--compose` view)
+  * Configured compose projects are merged into `ListCreated`/`ListRunning`/`ListStopped`, so
+    `list -c/-r/-s` and bulk `start`/`stop`/`remove` include them (`ServiceInfo.Compose` routes
+    bulk actions to `ComposeStart`/`ComposeStop`/`ComposeDown`)
+  * Skips the `docker compose` call entirely when no compose services are configured
   * Path resolution (relative/absolute, file/directory)
   * Folder name validation (must match service name)
 * `operations.go` - List, Start, Stop, Remove, Connect, GetInfo, Logs operations, all shelling out to `docker ps`/`start`/`stop`/`rm`/`volume rm`/`exec`/`logs`
@@ -537,10 +543,12 @@ if service != nil && service.IsComposeService() {
 
 **Status Icons:**
 
-* ✓ (green) - Running
+* ● (green) - Running
 * ✗ (red) - Stopped
-* ● (yellow) - Created
-* 📦 (yellow) - Compose service
+* ○ (yellow) - Created (or, with `--compose`, not created yet)
+
+Compose services use the same icons; their CONTAINER column shows `(compose)` and
+their `Compose` field is `true` in JSON output.
 
 ## Development Workflow
 

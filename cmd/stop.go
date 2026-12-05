@@ -25,7 +25,16 @@ var stopCmd = &cobra.Command{
 				empty:   "No services to stop",
 				prompt:  "Stop",
 				yes:     yes,
-				action:  func(s docker.ServiceInfo) error { return client.Stop(s.Name) },
+				action: func(s docker.ServiceInfo) error {
+					if s.Compose {
+						svc, err := lookupConfiguredService(s.Name)
+						if err != nil {
+							return err
+						}
+						return client.ComposeStop(*svc)
+					}
+					return client.Stop(s.Name)
+				},
 			})
 			return
 		}

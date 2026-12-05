@@ -25,7 +25,16 @@ var startCmd = &cobra.Command{
 				empty:   "No services to start",
 				prompt:  "Start",
 				yes:     yes,
-				action:  func(s docker.ServiceInfo) error { return client.Start(s.Name) },
+				action: func(s docker.ServiceInfo) error {
+					if s.Compose {
+						svc, err := lookupConfiguredService(s.Name)
+						if err != nil {
+							return err
+						}
+						return client.ComposeStart(*svc)
+					}
+					return client.Start(s.Name)
+				},
 			})
 			return
 		}
