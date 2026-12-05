@@ -91,9 +91,14 @@ map of the code.
 
 * `catalog.go` - embedded FS (`Embedded()`), `List`, `Has`, `Files`, `ReadFile`, `Hash`,
   `DefaultGlobal()`
-* `services/<name>/` - one folder per shipped service (`compose.yaml`, `sda.yaml`, companions)
+* `services/<name>/` - one folder per shipped service (`compose.yaml`, `sda.yaml`, companions);
+  `services/supabase/` is the multi-member stack, upstream's files with the adaptations listed
+  in its `compose.yaml` header
 * `default-sda.yaml` - the default global config
-* `conventions_test.go` - rules every shipped service must follow (see `spec/04-catalog.md`)
+* `conventions_test.go` - rules every shipped service must follow (see `spec/04-catalog.md`),
+  plus `TestCatalogTemplatesRender` (every template renders against the default model)
+* `readme_test.go` - the service table in `README.md` (between the `catalog:start` / `catalog:end`
+  markers) must match the catalog; `-update` rewrites it
 
 ### Compose Engine (`internal/compose/`)
 
@@ -128,7 +133,8 @@ map of the code.
 
 ### Build Tools (`bin/`, not shipped)
 
-* `gendocs/main.go` - markdown + man pages from the Cobra tree (`-output`)
+* `gendocs/main.go` - markdown + man pages from the Cobra tree into `docs/` (gitignored,
+  `-output`); stale pages are removed first
 * `increment_version/main.go` - creates the next semver git tag (patch by default)
 
 ### Testing
@@ -140,6 +146,8 @@ map of the code.
   stubbed `openURL` / `runEditor` / `stdioIsTerminal`; `run(...)` returns exit code + stdout/stderr
 * `cmd/testdata/*.golden` - exact expected `ls` / `show` table output; `go test ./cmd -update`
   rewrites them (review the diff before committing)
+* Tests never open sockets or start processes: the engine runs on a `FakeRunner`
+  (`NewWithRunner` stubs `FreePort` and turns the host port probe off)
 * `task test-integration` - tests behind the `integration` build tag (need Docker)
 * Run `task test` for current coverage numbers (do not hardcode them here)
 
@@ -158,7 +166,7 @@ map of the code.
 * **Build and Run:** `task runb`
 * **Test:** `task test` (`go test -v ./...` with coverage); `task test-integration`
 * **Build All Platforms:** `task build-all`
-* **Generate Docs:** `task docs`
+* **Generate Docs:** `task docs` (CLI reference + README service table)
 * **Clean:** `task clean`
 * **Version Increment:** `task increment -- [--major | --minor] [--dry-run] [--yes]`
 
@@ -295,7 +303,39 @@ st, err := e.StackOf(p.Name)
 
 ### Adding a Catalog Service
 
-See `spec/04-catalog.md` (conventions are enforced by `internal/catalog/conventions_test.go`).
+1. Create `internal/catalog/services/<name>/` with `compose.yaml` (header comment first) and
+   `sda.yaml` (`name`, `description`, `category`; `primary` only for multi-member stacks)
+2. Follow `spec/04-catalog.md`: `${SDA_VERSION:-<tag>}` images, `${SDA_PASSWORD:-Start123++}`,
+   `"${SDA_PORT_<N>:-<host>}:<N>"` ports (`SDA_PORT_<MEMBER>_<N>` in stacks), named volumes,
+   healthchecks on entry members, no `container_name` / `restart` / `build`
+3. Upstream stacks (like `supabase`): keep upstream files byte-identical where possible and list
+   every adaptation in the `compose.yaml` header, so the next upstream update can reapply them
+4. `go test ./internal/catalog` (conventions, templates, README table: run `task docs` to
+   regenerate it), then `go test -tags integration -run TestIntegrationCatalogConfig ./internal/compose`
+   (`docker compose config` with sda's override), then smoke-test `sda up <name>` against Docker
+5. Catalog files are embedded as-is and must stay LF (`.gitattributes` forces it; check files
+   copied from elsewhere for CRLF)
+
+## Important Implementation Details
+
+Behaviour lives in `spec/`; these are the traps in the code:
+
+* **Variable priority** (`Engine.variables`): built-ins < `SDA_*` from the environment <
+  `override.env` < flags. They reach compose as process environment, which Compose ranks above
+  the service's `.env`; `{{env "X"}}` resolves the same way (`Project.Lookup`).
+* **Generated override** (`GenerateOverride`): written to the user cache dir
+  (`<cache>/sda/<project>/sda.compose.yaml`) before every compose call; it is the only place the
+  shared network appears. Compose argv is built only by `Project.Args()`.
+* **Status** comes from one `docker ps` grouped by the `com.docker.compose.project` label, not
+  from `docker compose ls`; one-off containers are ignored.
+* **Ports**: published-port variables are discovered from `config --no-interpolate`
+  (`${VAR:-default}`), so a literal port works but cannot be remapped.
+* **Manifest hashes** normalize line endings; the embedded bytes are written as-is.
+* **First run** (`config.Initialize`) materializes the catalog only when neither the global
+  `sda.yaml` nor the manifest exists; `config *` commands never trigger it (their
+  `PersistentPreRunE` only resolves the path). Writing a custom `sda.yaml` first therefore skips
+  materialization: for a smoke test, run `sda --config <dir>/sda.yaml ls -a` once, then edit
+  `prefix` / `defaultNetwork`.
 
 ## Versioning and Releases
 
