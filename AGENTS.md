@@ -446,6 +446,7 @@ follow, _ := cmd.Flags().GetBool("follow")
 ### Container Naming
 
 * **Docker services:** `{prefix}-{serviceName}` (default prefix `sda` → `sda-postgres`). The hyphen is added by `containerName()`, not stored in the prefix.
+* **Labels:** `docker create` stamps `sda.managed=true`, `sda.service=<name>` and `sda.prefix=<prefix>` (`managedLabels()` in `operations.go`). Listing still narrows `docker ps` by the `^{prefix}-` name filter (docker ANDs filters of different keys, so a label filter can't be OR-ed with the fallback), then `isOwned()` rejects labelled containers whose `sda.prefix` differs (e.g. prefix `sda` no longer claims `sda-dev-postgres`). Unlabelled containers created by older sda versions are still matched by name prefix.
 * **Compose services:** Managed by compose using service name as project name
 
 ### Supported Services (Default Config)

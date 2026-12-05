@@ -26,7 +26,7 @@ func TestBuildCreateArgs_Mssql(t *testing.T) {
 	}
 	service.Version = "2022-latest"
 
-	got, err := buildCreateArgs(service, "sda-mssql", "sda", "s3cr3t")
+	got, err := buildCreateArgs(service, "sda-mssql", "sda", "s3cr3t", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestBuildCreateArgs_CustomAppCommands(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	got, err := buildCreateArgs(service, "sda-redis-stack", "sda", "")
+	got, err := buildCreateArgs(service, "sda-redis-stack", "sda", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestBuildCreateArgs_NoNetwork(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	got, err := buildCreateArgs(service, "sda-redis", "", "")
+	got, err := buildCreateArgs(service, "sda-redis", "", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestBuildCreateArgs_BadTemplate(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	_, err := buildCreateArgs(service, "sda-postgres", "sda", "secret")
+	_, err := buildCreateArgs(service, "sda-postgres", "sda", "secret", nil)
 	if err == nil {
 		t.Fatal("expected error for malformed template")
 	}
@@ -123,7 +123,7 @@ func TestBuildCreateArgs_LiteralNamedVolume(t *testing.T) {
 	}
 	service.Version = "16"
 
-	got, err := buildCreateArgs(service, "sda-postgres", "sda", "")
+	got, err := buildCreateArgs(service, "sda-postgres", "sda", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestBuildCreateArgs_QuotedAdditionalArgs(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	got, err := buildCreateArgs(service, "sda-foo", "", "")
+	got, err := buildCreateArgs(service, "sda-foo", "", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestBuildCreateArgs_CustomAppCommandsRenderPassword(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	got, err := buildCreateArgs(service, "sda-surrealdb", "", "pass with space")
+	got, err := buildCreateArgs(service, "sda-surrealdb", "", "pass with space", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestBuildCreateArgs_CustomAppCommandsBadTemplate(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	if _, err := buildCreateArgs(service, "sda-foo", "", "pw"); err == nil {
+	if _, err := buildCreateArgs(service, "sda-foo", "", "pw", nil); err == nil {
 		t.Fatal("expected error for unknown template key")
 	}
 }
@@ -222,7 +222,7 @@ func TestBuildCreateArgs_PortHostIP(t *testing.T) {
 	}
 	service.Version = "latest"
 
-	got, err := buildCreateArgs(service, "sda-postgres", "", "")
+	got, err := buildCreateArgs(service, "sda-postgres", "", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestBuildCreateArgs_VolumeOptions(t *testing.T) {
 	}
 	service.Version = "16"
 
-	got, err := buildCreateArgs(service, "sda-postgres", "sda", "")
+	got, err := buildCreateArgs(service, "sda-postgres", "sda", "", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -262,4 +262,29 @@ func TestBuildCreateArgs_VolumeOptions(t *testing.T) {
 		}
 	}
 	t.Fatalf("expected --volume /srv/pg:/var/lib/postgresql/data:ro in %v", got)
+}
+
+func TestBuildCreateArgs_Labels(t *testing.T) {
+	service := &config.Service{
+		Name:   "redis",
+		Docker: config.Docker{ImageName: "redis"},
+	}
+	service.Version = "7"
+
+	got, err := buildCreateArgs(service, "sda-redis", "", "", testAPI("sda").managedLabels("redis"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []string{
+		"create", "--name", "sda-redis",
+		"--label", "sda.managed=true",
+		"--label", "sda.service=redis",
+		"--label", "sda.prefix=sda",
+		"redis:7",
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("buildCreateArgs() =\n  %v\nwant\n  %v", got, want)
+	}
 }

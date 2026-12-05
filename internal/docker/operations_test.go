@@ -150,3 +150,57 @@ func TestListAvailable_UsesApiConfig(t *testing.T) {
 		t.Fatalf("%+v", got[0])
 	}
 }
+
+func TestSdaLabels(t *testing.T) {
+	raw := "org.opencontainers.image.description=fast, simple,sda.managed=true,sda.service=postgres,sda.prefix=sda"
+	got := sdaLabels(raw)
+	want := map[string]string{"sda.managed": "true", "sda.service": "postgres", "sda.prefix": "sda"}
+	if len(got) != len(want) {
+		t.Fatalf("sdaLabels() = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("sdaLabels()[%q] = %q, want %q", k, got[k], v)
+		}
+	}
+	if len(sdaLabels("")) != 0 {
+		t.Error("sdaLabels(\"\") should be empty")
+	}
+}
+
+func TestIsOwned(t *testing.T) {
+	d := testAPI("sda")
+	labelled := func(prefix string) string {
+		return "sda.managed=true,sda.service=postgres,sda.prefix=" + prefix
+	}
+	tests := []struct {
+		name string
+		e    psEntry
+		want bool
+	}{
+		{"labelled, same prefix", psEntry{Names: "sda-postgres", Labels: labelled("sda")}, true},
+		{"labelled by longer prefix", psEntry{Names: "sda-dev-postgres", Labels: labelled("sda-dev")}, false},
+		{"labelled without prefix label", psEntry{Names: "sda-postgres", Labels: "sda.managed=true"}, true},
+		{"legacy unlabelled", psEntry{Names: "sda-postgres"}, true},
+		{"unrelated name", psEntry{Names: "legacy-db"}, false},
+		{"labelled, name lacks prefix", psEntry{Names: "other-postgres", Labels: labelled("sda")}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := d.isOwned(tt.e); got != tt.want {
+				t.Fatalf("isOwned(%+v) = %v, want %v", tt.e, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestToServiceInfo_NameFromLabel(t *testing.T) {
+	info := testAPI("sda").toServiceInfo(psEntry{
+		Names:  "sda-postgres",
+		Image:  "postgres:16",
+		Labels: "sda.managed=true,sda.service=pg,sda.prefix=sda",
+	})
+	if info.Name != "pg" {
+		t.Errorf("Name = %q, want label value %q", info.Name, "pg")
+	}
+}

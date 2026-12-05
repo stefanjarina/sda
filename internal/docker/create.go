@@ -29,7 +29,7 @@ func (d *Api) Create(service *config.Service, network, password string) error {
 		return err
 	}
 
-	args, err := buildCreateArgs(service, d.containerName(service.Name), network, password)
+	args, err := buildCreateArgs(service, d.containerName(service.Name), network, password, d.managedLabels(service.Name))
 	if err != nil {
 		return err
 	}
@@ -44,8 +44,13 @@ func (d *Api) Create(service *config.Service, network, password string) error {
 // buildCreateArgs builds the argv for `docker create`, translating the
 // service's config into the equivalent CLI flags. password is the resolved
 // password substituted for {{.PASSWORD}} in env vars and custom app commands.
-func buildCreateArgs(service *config.Service, containerName, network, password string) ([]string, error) {
+// labels are "key=value" pairs passed as --label (see managedLabels).
+func buildCreateArgs(service *config.Service, containerName, network, password string, labels []string) ([]string, error) {
 	args := []string{"create", "--name", containerName}
+
+	for _, l := range labels {
+		args = append(args, "--label", l)
+	}
 
 	if network != "" {
 		args = append(args, "--network", network)
