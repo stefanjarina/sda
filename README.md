@@ -32,6 +32,22 @@ sda shells out to the Docker CLI rather than talking to the daemon directly, so 
 go install github.com/stefanjarina/sda@latest
 ```
 
+### Upgrading from 0.0.14 or older
+
+Older versions kept every service in one big `~/.config/sda/sda.yaml` and created plain
+containers (`sda-postgres`). This version reads neither: it does not migrate the old file and
+does not see the old containers or volumes. Without cleanup, every command warns
+`unknown keys (typo?): services` and no service is installed.
+
+1. **Before upgrading**, remove the old services with the old binary, or they keep holding
+   their host ports: `sda remove --all --volumes -y` (drop `--volumes` to keep the data volumes,
+   which the new version will not reuse).
+2. **Move the old config away**, e.g. rename `~/.config/sda/sda.yaml` to `sda.yaml.old`. The
+   next command writes the new layout. Copy `prefix`, `defaultNetwork` or `defaultPassword` back
+   into the new `sda.yaml` if you had changed them.
+3. **Compose services** you had added with `compose:` become your own services: copy the folder
+   with the compose file to `~/.config/sda/services/<name>/` (see [Your own services](#your-own-services)).
+
 ## How it works
 
 - **One folder per service.** `services/<name>/compose.yaml` is standard Compose, copy-pasteable
