@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/stefanjarina/sda/internal/config"
+	"github.com/stefanjarina/sda/internal/utils"
 )
 
 func captureCmdStdout(t *testing.T, fn func()) string {
@@ -372,4 +373,49 @@ func TestCreateConfirmMessage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAddFormatFlagValidates(t *testing.T) {
+	tests := []struct {
+		value   string
+		wantErr bool
+	}{
+		{value: "table"},
+		{value: "json"},
+		{value: "xml", wantErr: true},
+		{value: "JSON", wantErr: true},
+		{value: "", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			c := &cobra.Command{Use: "x"}
+			addFormatFlag(c)
+			err := c.Flags().Set("format", tt.value)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Set(%q) err = %v, wantErr %v", tt.value, err, tt.wantErr)
+			}
+			if !tt.wantErr {
+				got, err := c.Flags().GetString("format")
+				if err != nil || got != tt.value {
+					t.Fatalf("GetString = %q, %v; want %q", got, err, tt.value)
+				}
+			}
+		})
+	}
+}
+
+func TestApplyFormatFlagEnablesJSONMode(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			viper.Reset()
+			c := &cobra.Command{Use: "x"}
+			addFormatFlag(c)
+			_ = c.Flags().Set("format", format)
+			applyFormatFlag(c)
+			if got, want := utils.JSONMode(), format == "json"; got != want {
+				t.Fatalf("JSONMode() = %v, want %v", got, want)
+			}
+		})
+	}
+	viper.Reset()
 }

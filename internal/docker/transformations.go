@@ -52,7 +52,8 @@ func getVersionFromImageName(imageName string) string {
 // deduplicating the IPv4/IPv6 rows Docker reports for the same published
 // port and skipping ports that are exposed but not published (no "->").
 func parsePorts(portsStr string) []string {
-	var ports []string
+	// Non-nil so a container with no published ports marshals as [] not null.
+	ports := []string{}
 	seen := make(map[string]bool)
 
 	for _, entry := range strings.Split(portsStr, ", ") {

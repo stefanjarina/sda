@@ -14,6 +14,7 @@ var showCmd = &cobra.Command{
 	Long:  `Show service information`,
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
+		applyFormatFlag(cmd)
 		name := args[0]
 
 		service, err := lookupConfiguredService(name)
@@ -57,5 +58,5 @@ var showCmd = &cobra.Command{
 func init() {
 	rootCmd.AddCommand(showCmd)
 
-	showCmd.Flags().String("format", "table", "Output format: table, json")
+	addFormatFlag(showCmd)
 }

@@ -29,6 +29,7 @@ var listCmd = &cobra.Command{
 	Short: "List services (defaults to running)",
 	Long:  `List services (defaults to running)`,
 	Run: func(cmd *cobra.Command, args []string) {
+		applyFormatFlag(cmd)
 		available, _ := cmd.Flags().GetBool("available")
 		created, _ := cmd.Flags().GetBool("created")
 		running, _ := cmd.Flags().GetBool("running")
@@ -71,6 +72,11 @@ var listCmd = &cobra.Command{
 			if listErr != nil {
 				utils.ErrorAndExit(fmt.Sprintf("Failed to list services: %v", listErr))
 			}
+		}
+
+		if services == nil {
+			// Marshal an empty result as [] rather than null.
+			services = []docker.ServiceInfo{}
 		}
 
 		if wantsJSON(cmd) {
@@ -146,5 +152,5 @@ func init() {
 	listCmd.Flags().BoolP("stopped", "s", false, "List stopped apps")
 	listCmd.Flags().Bool("compose", false, "List only compose services")
 	listCmd.Flags().Bool("no-color", false, "Disable color output")
-	listCmd.Flags().String("format", "table", "Output format: table, json")
+	addFormatFlag(listCmd)
 }
