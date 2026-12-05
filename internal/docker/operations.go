@@ -19,6 +19,44 @@ type psEntry struct {
 	Ports  string `json:"Ports"`
 	Status string `json:"Status"`
 	State  string `json:"State"`
+	// Labels is docker's comma-joined "key=value,key=value" rendering.
+	Labels string `json:"Labels"`
+}
+
+// Labels sda stamps on every container it creates. sda.prefix records the
+// prefix in effect at creation so that a prefix which is itself a prefix of
+// another (e.g. "sda" vs "sda-dev") does not claim the other's containers.
+const (
+	labelManaged = "sda.managed"
+	labelService = "sda.service"
+	labelPrefix  = "sda.prefix"
+)
+
+// managedLabels returns the --label values for a newly created container.
+func (d *Api) managedLabels(service string) []string {
+	return []string{
+		labelManaged + "=true",
+		labelService + "=" + service,
+		labelPrefix + "=" + d.cfg.Prefix,
+	}
+}
+
+// sdaLabels extracts the sda.* labels from docker ps's Labels column. Values
+// of other labels may themselves contain commas, so only fragments whose key
+// is one of ours are kept.
+func sdaLabels(raw string) map[string]string {
+	labels := map[string]string{}
+	for _, part := range strings.Split(raw, ",") {
+		key, value, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case labelManaged, labelService, labelPrefix:
+			labels[key] = value
+		}
+	}
+	return labels
 }
 
 func (d *Api) ListAvailable() []ServiceInfo {
@@ -88,8 +126,13 @@ func (d *Api) toServiceInfo(e psEntry) ServiceInfo {
 		statusIcon = "✗"
 	}
 
+	name := d.getNameFromContainerName(e.Names)
+	if svc := sdaLabels(e.Labels)[labelService]; svc != "" {
+		name = svc
+	}
+
 	return ServiceInfo{
-		Name:          d.getNameFromContainerName(e.Names),
+		Name:          name,
 		ContainerName: e.Names,
 		ID:            e.ID,
 		Image:         e.Image,
@@ -100,6 +143,12 @@ func (d *Api) toServiceInfo(e psEntry) ServiceInfo {
 	}
 }
 
+// ownedNameFilter narrows `docker ps` to names starting with the prefix. It
+// is a superset of what sda owns: labelled containers always carry the
+// prefix in their name, and unlabelled ones (created before labels existed)
+// can only be recognised by it. isOwned does the precise check. Docker ANDs
+// filters with different keys, so a label filter could not be OR-ed with
+// this name fallback in a single call.
 func (d *Api) ownedNameFilter() string {
 	return "name=^" + regexp.QuoteMeta(d.cfg.Prefix+"-")
 }
@@ -109,7 +158,20 @@ func (d *Api) isOwnedContainer(name string) bool {
 	return strings.HasPrefix(name, d.cfg.Prefix+"-")
 }
 
-// list returns sda-managed services - prefixed containers plus configured
+// isOwned reports whether a container belongs to this sda config. Labelled
+// containers are matched by their recorded prefix; unlabelled ones fall back
+// to the name prefix for backwards compatibility.
+func (d *Api) isOwned(e psEntry) bool {
+	labels := sdaLabels(e.Labels)
+	if labels[labelManaged] == "true" {
+		if prefix, ok := labels[labelPrefix]; ok {
+			return prefix == d.cfg.Prefix && d.isOwnedContainer(e.Names)
+		}
+	}
+	return d.isOwnedContainer(e.Names)
+}
+
+// list returns sda-managed services - owned containers (see isOwned) plus configured
 // compose projects that exist - optionally narrowed to a status ("running",
 // "exited", or "" for all).
 func (d *Api) list(status string) ([]ServiceInfo, error) {
@@ -139,7 +201,7 @@ func (d *Api) listContainers(status string) ([]ServiceInfo, error) {
 
 	var services []ServiceInfo
 	for _, e := range entries {
-		if !d.isOwnedContainer(e.Names) {
+		if !d.isOwned(e) {
 			continue
 		}
 		services = append(services, d.toServiceInfo(e))
