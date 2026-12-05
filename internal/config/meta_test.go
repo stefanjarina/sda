@@ -1,0 +1,232 @@
+package config
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stefanjarina/sda/internal/catalog"
+)
+
+func TestParseMetaStaticDefaults(t *testing.T) {
+	m, unknown, err := ParseMeta([]byte(""), "myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Name != "myapp" || len(unknown) != 0 {
+		t.Errorf("got %+v unknown %v", m, unknown)
+	}
+	if !equalMeta(m, DefaultMeta("myapp")) {
+		t.Errorf("empty sda.yaml %+v differs from DefaultMeta", m)
+	}
+
+	m, _, err = ParseMeta([]byte(`
+name: PostgreSQL
+endpoints:
+  - url: a
+  - name: admin
+    url: b
+`), "postgres")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Name != "PostgreSQL" {
+		t.Errorf("Name = %q", m.Name)
+	}
+	if m.Endpoints[0].Name != DefaultEndpointName || m.Endpoints[1].Name != "admin" {
+		t.Errorf("endpoint names = %q, %q", m.Endpoints[0].Name, m.Endpoints[1].Name)
+	}
+}
+
+func TestParseMetaFullAndUnknownKeys(t *testing.T) {
+	doc := `
+name: Supabase
+description: Postgres, Auth, Storage, Realtime and Studio
+category: platform
+primary: kong
+entry: [kong, studio, db]
+colour: blue
+connect:
+  - member: db
+    cli: psql -U postgres
+  - member: studio
+    web: 'http://{{.HOST}}:{{port "studio" 3000}}'
+    clii: typo
+endpoints:
+  - name: api
+    url: 'http://{{.HOST}}:{{port 8000}}'
+  - name: db
+    member: db
+    url: 'postgresql://postgres:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 5432}}/postgres'
+`
+	m, unknown, err := ParseMeta([]byte(doc), "supabase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(unknown, []string{"colour", "connect[1].clii"}) {
+		t.Errorf("unknown = %v", unknown)
+	}
+	if m.Primary != "kong" || !slices.Equal(m.Entry, []string{"kong", "studio", "db"}) {
+		t.Errorf("primary/entry = %q %v", m.Primary, m.Entry)
+	}
+	if len(m.Connect) != 2 || m.Connect[1].Web == "" || len(m.Endpoints) != 2 {
+		t.Errorf("connect/endpoints not decoded: %+v", m)
+	}
+	if err := m.Validate(); err != nil {
+		t.Error(err)
+	}
+	if err := m.Resolve([]string{"kong", "studio", "db", "auth", "rest"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.Endpoints[0].Member != "kong" || m.Endpoints[1].Member != "db" {
+		t.Errorf("endpoint members = %q, %q", m.Endpoints[0].Member, m.Endpoints[1].Member)
+	}
+	if !m.IsEntry("studio") || m.IsEntry("auth") {
+		t.Error("IsEntry wrong")
+	}
+	if c := m.ConnectFor("db"); c == nil || c.CLI != "psql -U postgres" {
+		t.Errorf("ConnectFor(db) = %+v", c)
+	}
+	if m.ConnectFor("kong") != nil {
+		t.Error("ConnectFor(kong) should be nil")
+	}
+	if e := m.Endpoint(""); e == nil || e.Name != "api" {
+		t.Errorf("primary endpoint = %+v", e)
+	}
+	if e := m.Endpoint("db"); e == nil || e.Member != "db" {
+		t.Errorf("Endpoint(db) = %+v", e)
+	}
+	if m.Endpoint("nope") != nil {
+		t.Error("Endpoint(nope) should be nil")
+	}
+}
+
+func TestParseMetaTypeError(t *testing.T) {
+	if _, _, err := ParseMeta([]byte("entry: {a: 1}\n"), "x"); err == nil {
+		t.Error("expected a decode error")
+	}
+	if _, _, err := ParseMeta([]byte("name: [\n"), "x"); err == nil {
+		t.Error("expected a YAML error")
+	}
+}
+
+func TestMetaValidate(t *testing.T) {
+	tests := []struct {
+		name string
+		meta Meta
+		want []string
+	}{
+		{"empty", Meta{}, nil},
+		{"multi-line description", Meta{Description: "a\nb"}, []string{"one line"}},
+		{"bad category", Meta{Category: "SQL DBs"}, []string{"category"}},
+		{"connect without cli or web", Meta{Connect: []Connect{{Member: "x"}}}, []string{"connect[0]"}},
+		{"endpoint without url", Meta{Endpoints: []Endpoint{{Name: "a"}}}, []string{"url is required"}},
+		{"duplicate endpoint", Meta{Endpoints: []Endpoint{{Name: "a", URL: "u"}, {Name: "a", URL: "v"}}}, []string{"more than once"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertErrContains(t, tt.meta.Validate(), tt.want)
+		})
+	}
+}
+
+func TestMetaResolve(t *testing.T) {
+	t.Run("single member defaults", func(t *testing.T) {
+		m := Meta{Connect: []Connect{{CLI: "psql"}}, Endpoints: []Endpoint{{Name: "default", URL: "u"}}}
+		if err := m.Resolve([]string{"postgres"}); err != nil {
+			t.Fatal(err)
+		}
+		if m.Primary != "postgres" || !slices.Equal(m.Entry, []string{"postgres"}) ||
+			m.Connect[0].Member != "postgres" || m.Endpoints[0].Member != "postgres" {
+			t.Errorf("defaults not applied: %+v", m)
+		}
+	})
+	t.Run("primary added to entry", func(t *testing.T) {
+		m := Meta{Primary: "kong", Entry: []string{"studio"}}
+		if err := m.Resolve([]string{"kong", "studio", "db"}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(m.Entry, []string{"kong", "studio"}) {
+			t.Errorf("Entry = %v", m.Entry)
+		}
+	})
+
+	tests := []struct {
+		name    string
+		meta    Meta
+		members []string
+		want    []string
+	}{
+		{"no members", Meta{}, nil, []string{"defines no services"}},
+		{"multi member without primary", Meta{}, []string{"a", "b"}, []string{"set primary"}},
+		{"unknown primary", Meta{Primary: "x"}, []string{"a"}, []string{"primary: 'x'"}},
+		{"unknown entry", Meta{Entry: []string{"x"}}, []string{"a"}, []string{"entry[1]: 'x'"}},
+		{"unknown connect member", Meta{Connect: []Connect{{Member: "x", CLI: "c"}}}, []string{"a"}, []string{"connect[0].member"}},
+		{"unknown endpoint member", Meta{Endpoints: []Endpoint{{Member: "x", URL: "u"}}}, []string{"a"}, []string{"endpoints[0].member"}},
+		{"two connect items for one member", Meta{Connect: []Connect{{CLI: "a"}, {Member: "a", Web: "w"}}}, []string{"a"}, []string{"more than one connect"}},
+		{"collects every error", Meta{Primary: "x", Entry: []string{"y"}}, []string{"a"}, []string{"primary", "entry[1]"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertErrContains(t, tt.meta.Resolve(tt.members), tt.want)
+		})
+	}
+}
+
+// The embedded fixtures must stay valid: later phases build on them.
+func TestEmbeddedCatalogMeta(t *testing.T) {
+	c := catalog.Embedded()
+	names, err := c.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if err := ValidateServiceName(name); err != nil {
+			t.Error(err)
+		}
+		data, err := c.ReadFile(name, MetaFileName)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		m, unknown, err := ParseMeta(data, name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(unknown) != 0 {
+			t.Errorf("%s: unknown keys %v", name, unknown)
+		}
+		if m.Name == name || m.Description == "" || m.Category == "" {
+			t.Errorf("%s: name, description and category must be set: %+v", name, m)
+		}
+		if err := m.Validate(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := m.Resolve([]string{name}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func assertErrContains(t *testing.T, err error, want []string) {
+	t.Helper()
+	if len(want) == 0 {
+		if err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+		return
+	}
+	if err == nil {
+		t.Fatalf("no error, want one containing %q", want)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q does not contain %q", err, w)
+		}
+	}
+}
+
+func equalMeta(a, b Meta) bool {
+	return a.Name == b.Name && a.Description == b.Description && a.Category == b.Category &&
+		a.Primary == b.Primary && slices.Equal(a.Entry, b.Entry) &&
+		slices.Equal(a.Connect, b.Connect) && slices.Equal(a.Endpoints, b.Endpoints)
+}
