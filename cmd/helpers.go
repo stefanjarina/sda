@@ -297,3 +297,81 @@ func runBulk(client *docker.Api, sel bulkSelector, spec bulkSpec) {
 	}
 	outcome.finish()
 }
+
+// volumeOptions are the mount options `docker run --volume` accepts in its
+// third segment (comma-separated).
+var volumeOptions = map[string]bool{
+	"ro": true, "rw": true, "z": true, "Z": true, "nocopy": true,
+	"shared": true, "slave": true, "private": true,
+	"rshared": true, "rslave": true, "rprivate": true,
+	"consistent": true, "cached": true, "delegated": true,
+}
+
+// hasDrivePrefix reports whether s starts with a Windows drive path such as
+// `C:\` or `C:/`, whose colon must not be read as a volume separator.
+func hasDrivePrefix(s string) bool {
+	if len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
+		return false
+	}
+	c := s[0]
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// nextVolumeSegment returns s up to the next separating colon and the rest
+// after it (ok is false when there is no further colon).
+func nextVolumeSegment(s string) (segment, rest string, ok bool) {
+	start := 0
+	if hasDrivePrefix(s) {
+		start = 2
+	}
+	i := strings.IndexByte(s[start:], ':')
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:start+i], s[start+i+1:], true
+}
+
+// parseVolumeFlag parses a --volume value of the form SOURCE:TARGET[:OPTIONS].
+// SOURCE may be a named volume, a Unix path, a relative path or a Windows
+// drive path (C:\data or C:/data); TARGET must be absolute.
+func parseVolumeFlag(value string) (config.Volume, error) {
+	invalid := func(reason string) (config.Volume, error) {
+		return config.Volume{}, fmt.Errorf("invalid volume format: %s (%s; expected SOURCE:TARGET[:OPTIONS])", value, reason)
+	}
+
+	source, rest, ok := nextVolumeSegment(value)
+	if !ok {
+		return invalid("missing target")
+	}
+	target, options, hasOptions := nextVolumeSegment(rest)
+	if source == "" {
+		return invalid("empty source")
+	}
+	if target == "" {
+		return invalid("empty target")
+	}
+	if !strings.HasPrefix(target, "/") && !hasDrivePrefix(target) {
+		return invalid("target must be an absolute path")
+	}
+	if hasOptions {
+		if options == "" {
+			return invalid("empty options")
+		}
+		for opt := range strings.SplitSeq(options, ",") {
+			if !volumeOptions[opt] {
+				return invalid(fmt.Sprintf("unknown option %q", opt))
+			}
+		}
+	}
+
+	isBind := strings.HasPrefix(source, "/") || strings.HasPrefix(source, "\\") ||
+		strings.HasPrefix(source, ".") || strings.HasPrefix(source, "~") ||
+		hasDrivePrefix(source)
+
+	return config.Volume{
+		Source:  source,
+		Target:  target,
+		Options: options,
+		IsNamed: !isBind,
+	}, nil
+}
