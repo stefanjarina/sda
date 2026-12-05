@@ -64,6 +64,7 @@ Located in `internal/docker/`:
 
 * `api.go` - Resolves the `docker` binary on `PATH` (`exec.LookPath`); `New(cfg)` stores the binary path and `*config.Config` on `Api`
 * `exec.go` - The only place that shells out: `capture` (silent, returns stdout, error includes stderr), `run` (stdout/stderr attached, for pull/compose progress), `runInteractive` (+ stdin, for `docker exec -it`)
+  * Daemon-unreachable stderr ("Cannot connect to the Docker daemon", "failed to connect to the docker API", ...) is mapped to `ErrDaemonNotRunning`, so every command reports "Docker is not running" instead of raw CLI output - no pre-flight check, zero extra cost
 * `create.go` - Builds `docker create` argv from a `config.Service` (`buildCreateArgs`), pulls the image first if missing
 * `compose.go` - Wraps the `docker compose` CLI
   * `ComposeUp()` - `docker compose up --detach --remove-orphans [--build] [--force-recreate]`
