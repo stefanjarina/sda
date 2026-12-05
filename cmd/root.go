@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/docker"
@@ -104,12 +105,23 @@ func initConfig() {
 	if err := viper.Unmarshal(&config.CONFIG); err != nil {
 		utils.ErrorAndExit(fmt.Sprintf("Error reading config file: %v", err))
 	}
+	config.CONFIG.Dir = configDir(cfgFile)
 
 	for i := range config.CONFIG.Services {
 		if err := docker.ValidateServiceTemplates(&config.CONFIG.Services[i]); err != nil {
 			utils.ErrorAndExit(err.Error())
 		}
 	}
+}
+
+// configDir returns the absolute directory of the active config file, which
+// relative compose paths are resolved against.
+func configDir(file string) string {
+	dir := filepath.Dir(file)
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
 }
 
 func saveConfig(defaultConfig []byte) {

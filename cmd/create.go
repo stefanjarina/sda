@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/stefanjarina/sda/internal/config"
+	"github.com/stefanjarina/sda/internal/docker"
 	"github.com/stefanjarina/sda/internal/utils"
 )
 
@@ -39,6 +40,7 @@ var createCmd = &cobra.Command{
 		if service != nil && service.IsComposeService() {
 			build, _ := cmd.Flags().GetBool("build")
 			yes, _ := cmd.Flags().GetBool("yes")
+			noStart, _ := cmd.Flags().GetBool("no-start")
 
 			client := mustDockerClient()
 
@@ -54,10 +56,15 @@ var createCmd = &cobra.Command{
 				}
 			}
 
-			if err := client.ComposeUp(*service, build, recreate); err != nil {
+			upOpts := docker.ComposeUpOptions{Build: build, Recreate: recreate, NoStart: noStart}
+			if err := client.ComposeUp(*service, upOpts); err != nil {
 				utils.ErrorAndExit(fmt.Sprintf("Failed to create compose service '%s': %v", serviceName, err))
 			}
-			utils.Result(fmt.Sprintf("Created and started service '%s'", serviceName))
+			if noStart {
+				utils.Result(fmt.Sprintf("Created service '%s'", serviceName))
+			} else {
+				utils.Result(fmt.Sprintf("Created and started service '%s'", serviceName))
+			}
 			return
 		}
 

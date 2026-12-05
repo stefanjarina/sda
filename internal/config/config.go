@@ -7,6 +7,10 @@ type Config struct {
 	Password string    `mapstructure:"defaultPassword"`
 	Prefix   string    `mapstructure:"prefix"`
 	Services []Service `mapstructure:"services"`
+
+	// Dir is the directory containing the loaded config file. Relative compose
+	// paths resolve against it. Set by the CLI after loading; not read from YAML.
+	Dir string `mapstructure:"-"`
 }
 
 type Service struct {
