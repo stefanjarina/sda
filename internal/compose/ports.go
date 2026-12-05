@@ -198,8 +198,10 @@ func (e *Engine) resolveConflicts(p *Project, ports []PublishedPort, strategy st
 		}
 	}
 	if len(fixed) > 0 {
+		// Nothing is remapped then, so every clash is reported; the hint
+		// is about the fixed port, which no strategy can move.
 		c := fixed[0]
-		return nil, &PortConflictError{Conflicts: fixed, Hint: fmt.Sprintf(
+		return nil, &PortConflictError{Conflicts: conflicts, Hint: fmt.Sprintf(
 			"%s publishes it as a fixed port; publish it through a variable, e.g. \"${SDA_PORT_%d:-%d}:%d\"",
 			c.Port.Member, c.Port.Container, c.Port.Host, c.Port.Container)}
 	}

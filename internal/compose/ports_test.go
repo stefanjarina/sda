@@ -183,6 +183,27 @@ func TestResolvePortsNotRemappable(t *testing.T) {
 	}
 }
 
+// A fixed clash aborts before anything is remapped, so the error lists the
+// remappable clashes too (spec: fail lists every clash).
+func TestResolvePortsFixedClashListsEveryClash(t *testing.T) {
+	e := newEnv(t)
+	p := e.prepare("postgres", nil)
+	e.fake.On("compose", "config", "--format", "json", "--no-interpolate").
+		Returns(`{"services":{"postgres":{"ports":["5432:5432","${SDA_PORT_6000:-6000}:6000"]}}}`)
+	e.fake.On("compose", "config", "--format", "json").
+		Returns(`{"services":{"postgres":{"ports":[{"target":5432,"published":"5432","protocol":"tcp"},{"target":6000,"published":"6000","protocol":"tcp"}]}}}`)
+	holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "db", "running", "0.0.0.0:5432->5432/tcp, 0.0.0.0:6000->6000/tcp"))
+
+	_, _, err := e.engine.ResolvePorts(p, config.PortConflictIncrement)
+	var pce *compose.PortConflictError
+	if !errors.As(err, &pce) || len(pce.Conflicts) != 2 {
+		t.Fatalf("want both clashes, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "fixed port") || !strings.Contains(err.Error(), "6000") {
+		t.Errorf("error = %v", err)
+	}
+}
+
 func TestCheckPortConflicts(t *testing.T) {
 	e := newEnv(t)
 	holdPorts(e.fake,
