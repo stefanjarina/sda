@@ -65,4 +65,3 @@ func outputJSON(obj any) {
 	}
 	fmt.Println(string(jsonString))
 }
-

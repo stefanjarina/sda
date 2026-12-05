@@ -191,7 +191,7 @@ func TestUpOutcomes(t *testing.T) {
 	t.Run("updated", func(t *testing.T) {
 		h := newHarness(t)
 		h.stack("postgres", withID(running, "new")) // after
-		h.stack("postgres", running).Times(1)        // before
+		h.stack("postgres", running).Times(1)       // before
 		res := h.run("up", "postgres", "--recreate", "--json").ok(t)
 		if doc := decodeJSON[upResult](t, res.stdout); doc.Created || !slices.Equal(doc.Recreated, []string{"postgres"}) {
 			t.Errorf("doc = %+v", doc)
