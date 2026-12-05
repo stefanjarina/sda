@@ -13,17 +13,20 @@ func requireYesInJSONMode() error {
 	return nil
 }
 
-func Confirm(question string) bool {
+// Confirm asks question interactively. In JSON mode it refuses to prompt and
+// returns an error, so scripted callers must pass -y. A prompt that cannot be
+// shown (no terminal, interrupted) counts as "no".
+func Confirm(question string) (bool, error) {
 	if err := requireYesInJSONMode(); err != nil {
-		ErrorAndExit(err.Error())
+		return false, err
 	}
 
 	input := confirmation.New(question, confirmation.Yes)
 
 	answer, err := input.RunPrompt()
 	if err != nil {
-		return false
+		return false, nil
 	}
 
-	return answer
+	return answer, nil
 }

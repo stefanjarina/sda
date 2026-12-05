@@ -11,7 +11,6 @@ import (
 
 	"github.com/stefanjarina/sda/internal/config"
 	"github.com/stefanjarina/sda/internal/docker"
-	"github.com/stefanjarina/sda/internal/utils"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -23,32 +22,65 @@ var cfgFile string
 //go:embed defaultConfig.yaml
 var defaultCfgFile []byte
 
-var rootCmd = &cobra.Command{
-	Use:     "sda",
-	Version: GitTag,
-	Short:   "Simple Docker Apps",
-	Long:    `Simple Docker Apps`,
+var rootCmd = newRootCmd()
+
+// commandStarted is set once a command's flags and arguments have been
+// validated and it begins to run; errors before that are usage errors.
+var commandStarted bool
+
+// newRootCmd builds the full sda command tree. Each call returns a fresh
+// tree, so tests can execute commands without flag state leaking between
+// runs.
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:     "sda",
+		Version: GitTag,
+		Short:   "Simple Docker Apps",
+		Long:    `Simple Docker Apps`,
+		// Errors are reported once, as text or JSON, by handleError.
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			commandStarted = true
+			return initConfig()
+		},
+	}
+
+	root.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/sda/sda.yaml)")
+	root.PersistentFlags().Bool("json", false, "output as json")
+	root.PersistentFlags().BoolP("yes", "y", false, "answer yes to all questions")
+	_ = viper.BindPFlag("json", root.PersistentFlags().Lookup("json"))
+
+	root.AddCommand(
+		newCreateCmd(),
+		newStartCmd(),
+		newStopCmd(),
+		newRemoveCmd(),
+		newListCmd(),
+		newLogsCmd(),
+		newShowCmd(),
+		newConnectCmd(),
+	)
+
+	return root
 }
 
+// Execute runs sda with the process arguments and exits with its status.
 func Execute() {
-	err := rootCmd.Execute()
-	if err != nil {
-		os.Exit(1)
-	}
+	os.Exit(execute(rootCmd, os.Args[1:]))
+}
+
+// execute runs root with args and returns the exit code, reporting any error.
+func execute(root *cobra.Command, args []string) int {
+	commandStarted = false
+	root.SetArgs(args)
+	cmd, err := root.ExecuteC()
+	return handleError(cmd, err, commandStarted)
 }
 
 // GetRootCommand returns the root command for documentation generation
 func GetRootCommand() *cobra.Command {
 	return rootCmd
-}
-
-func init() {
-	cobra.OnInitialize(initConfig)
-
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/sda/sda.yaml)")
-	rootCmd.PersistentFlags().Bool("json", false, "output as json")
-	rootCmd.PersistentFlags().BoolP("yes", "y", false, "answer yes to all questions")
-	_ = viper.BindPFlag("json", rootCmd.PersistentFlags().Lookup("json"))
 }
 
 type configReadAction int
@@ -70,19 +102,21 @@ func classifyConfigReadError(err error, userSupplied bool) (configReadAction, st
 	return configFail, fmt.Sprintf("Failed to read config %s: %v", cfgFile, err)
 }
 
-func initConfig() {
+func initConfig() error {
 	userSupplied := cfgFile != ""
 	if userSupplied {
 		viper.SetConfigFile(cfgFile)
 	} else {
 		home, err := os.UserHomeDir()
-		cobra.CheckErr(err)
+		if err != nil {
+			return err
+		}
 		cfgPath := path.Join(home, ".config", "sda")
 		cfgFile = path.Join(cfgPath, "sda.yaml")
 
 		if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
 			if err := os.MkdirAll(cfgPath, 0700); err != nil {
-				utils.ErrorAndExit(fmt.Sprintf("Error creating config directory: %v", err))
+				return fmt.Errorf("Error creating config directory: %v", err)
 			}
 		}
 
@@ -96,22 +130,26 @@ func initConfig() {
 		action, msg := classifyConfigReadError(err, userSupplied)
 		switch action {
 		case configWriteDefaults:
-			saveConfig(defaultCfgFile)
+			if err := saveConfig(defaultCfgFile); err != nil {
+				return err
+			}
 		default:
-			utils.ErrorAndExit(msg)
+			return errors.New(msg)
 		}
 	}
 
+	config.CONFIG = config.Config{}
 	if err := viper.Unmarshal(&config.CONFIG); err != nil {
-		utils.ErrorAndExit(fmt.Sprintf("Error reading config file: %v", err))
+		return fmt.Errorf("Error reading config file: %v", err)
 	}
 	config.CONFIG.Dir = configDir(cfgFile)
 
 	for i := range config.CONFIG.Services {
 		if err := docker.ValidateServiceTemplates(&config.CONFIG.Services[i]); err != nil {
-			utils.ErrorAndExit(err.Error())
+			return err
 		}
 	}
+	return nil
 }
 
 // configDir returns the absolute directory of the active config file, which
@@ -124,11 +162,12 @@ func configDir(file string) string {
 	return dir
 }
 
-func saveConfig(defaultConfig []byte) {
+func saveConfig(defaultConfig []byte) error {
 	r := bytes.NewReader(defaultConfig)
 	_ = viper.ReadConfig(r)
 
 	if err := os.WriteFile(cfgFile, defaultConfig, 0600); err != nil {
-		utils.ErrorAndExit(fmt.Sprintf("Error writing config file: %v", err))
+		return fmt.Errorf("Error writing config file: %v", err)
 	}
+	return nil
 }
