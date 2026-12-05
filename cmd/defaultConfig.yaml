@@ -12,7 +12,7 @@ services:
     cliConnectCommand: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
-    connectionString: 'Server={{.HOST}},{{port 1433}};User Id=sa;Password={{.PASSWORD}};TrustServerCertificate=True'
+    connectionString: 'Server={{.HOST}},{{port 1433}};User Id=sa;Password={{.PASSWORD}};Encrypt=False'
     docker:
       imageName: mcr.microsoft.com/mssql/server
       isPersistent: true
@@ -1041,8 +1041,8 @@ services:
     hasCliConnect: false
     cliConnectCommand: ''
     hasWebConnect: true
-    webConnectUrl: https://localhost:9443
-    connectionString: 'https://{{.HOST}}:{{port 9443}}'
+    webConnectUrl: http://localhost:9080
+    connectionString: 'http://{{.HOST}}:{{port 9000}}'
     docker:
       imageName: portainer/portainer-ce
       isPersistent: true
@@ -1050,8 +1050,8 @@ services:
       additionalDockerArguments: []
       customAppCommands: []
       portMappings:
-        - host: 9443
-          container: 9443
+        - host: 9080
+          container: 9000
       volumes:
         - source: '{{.NAME}}-data'
           target: /data

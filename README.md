@@ -233,7 +233,8 @@ add the line yourself; `sda config diff` shows what differs).
   sda network. If you change `prefix`, update `--advertise-kafka-addr` in your config.
 - **adminer** reaches every SQL service on the sda network: use the container name
   (`sda-postgres`, `sda-mysql`, ...) as the server.
-- **portainer** serves HTTPS on https://localhost:9443 with a self-signed certificate.
+- **portainer** is published over plain HTTP on http://localhost:9080 (container port 9000). Its
+  self-signed HTTPS port 9443 is not published.
 
 ## TODO
 
