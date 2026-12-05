@@ -1,0 +1,3 @@
+# Catalog files are embedded into the binary and hashed into catalog.lock.json:
+# keep them LF on every platform so materialized files are identical everywhere.
+internal/catalog/** text eol=lf

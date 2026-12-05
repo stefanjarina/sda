@@ -1,0 +1,7 @@
+name: PostgreSQL
+description: Relational database
+category: sql
+connect:
+  - cli: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
+endpoints:
+  - url: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}/postgres'

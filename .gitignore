@@ -241,3 +241,6 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+
+# Catalog services ship upstream .env files
+!internal/catalog/services/**/.env
