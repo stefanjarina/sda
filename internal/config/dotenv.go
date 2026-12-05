@@ -19,7 +19,8 @@ const EnvFileHeader = "# Written by sda. Edit freely; sda only updates the SDA_*
 //
 // Syntax, as Compose reads it: KEY=VALUE lines, optional "export " prefix,
 // "#" comment lines, blank lines. Values may be unquoted (a " #" starts an
-// inline comment, surrounding blanks are trimmed), single-quoted (literal) or
+// inline comment, also right after "=" as in "KEY= # note", which is empty;
+// surrounding blanks are trimmed), single-quoted (literal) or
 // double-quoted (\n, \r, \t, \\, \" and \$ escapes). Quoted values may span
 // lines. Values are not interpolated: sda injects them as process
 // environment, so Compose does not parse the file again.
@@ -82,8 +83,12 @@ func ParseEnv(data []byte) (*EnvFile, error) {
 		rest := line[start:]
 
 		if rest == "" || (rest[0] != '\'' && rest[0] != '"') {
-			value, tail := splitInlineComment(rest)
-			f.entries = append(f.entries, envEntry{raw: line, key: key, value: value, lead: line[:start], tail: tail})
+			// Split before trimming: the blank after "=" can start a
+			// comment ("KEY= # note" is an empty value).
+			value, tail := splitInlineComment(line[eq+1:])
+			trimmed := strings.TrimLeft(value, " \t")
+			lead := line[:eq+1+len(value)-len(trimmed)]
+			f.entries = append(f.entries, envEntry{raw: line, key: key, value: trimmed, lead: lead, tail: tail})
 			continue
 		}
 
@@ -230,6 +235,11 @@ func (f *EnvFile) Set(key, value string) error {
 		}
 		if e.lead == "" {
 			e.lead = key + "="
+		}
+		// A comment glued to a closing quote ('x'#c) needs a blank once the
+		// value may be unquoted, or it would read back as part of the value.
+		if t := e.tail; t != "" && t[0] != ' ' && t[0] != '\t' {
+			e.tail = " " + t
 		}
 		e.value = value
 		e.raw = e.lead + formatted + e.tail

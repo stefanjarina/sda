@@ -108,6 +108,47 @@ func TestEnvSetUpdatesInPlace(t *testing.T) {
 	}
 }
 
+// An inline comment right after "=" leaves the value empty; a "#" with no
+// blank before it is part of the value.
+func TestParseEnvEmptyValueWithComment(t *testing.T) {
+	f, err := ParseEnv([]byte("A= # note\nB=\t# note\nC=#x\nD=  v # note\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"A": "", "B": "", "C": "#x", "D": "v"}
+	if got := f.Values(); !maps.Equal(got, want) {
+		t.Errorf("Values() = %q, want %q", got, want)
+	}
+	must(t, f.Set("A", "1"))
+	must(t, f.Set("D", "w"))
+	if got := string(f.Bytes()); got != "A=1 # note\nB=\t# note\nC=#x\nD=  w # note\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Setting a commented key to "" (or any value) keeps the comment a comment.
+func TestEnvSetKeepsInlineCommentReadable(t *testing.T) {
+	for _, doc := range []string{"SDA_PASSWORD=secret # note\n", "SDA_PASSWORD='secret'#note\n"} {
+		for _, value := range []string{"", "x"} {
+			f, err := ParseEnv([]byte(doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			must(t, f.Set("SDA_PASSWORD", value))
+			back, err := ParseEnv(f.Bytes())
+			if err != nil {
+				t.Fatalf("%q: %v", f.Bytes(), err)
+			}
+			if v, _ := back.Get("SDA_PASSWORD"); v != value {
+				t.Errorf("%q after Set(%q) = %q, reads back as %q", doc, value, f.Bytes(), v)
+			}
+			if !strings.Contains(string(f.Bytes()), "note") {
+				t.Errorf("comment lost: %q", f.Bytes())
+			}
+		}
+	}
+}
+
 func TestEnvSetDuplicateUpdatesEffectiveLine(t *testing.T) {
 	f, err := ParseEnv([]byte("A=1\nA=2\n"))
 	if err != nil {
