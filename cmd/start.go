@@ -16,8 +16,9 @@ func newStartCmd() *cobra.Command {
 		Long: `Start the containers of a service that already exists (docker compose start).
 Nothing is created or recreated: use 'sda up' to create a service or apply
 config changes.`,
-		Args: bulkOrExactArgs,
-		RunE: runStart,
+		Args:              bulkOrExactArgs,
+		RunE:              runStart,
+		ValidArgsFunction: serviceCompletion{state: stateStartable}.complete,
 	}
 	addBulkFlags(cmd, "Start")
 	return cmd

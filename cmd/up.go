@@ -32,8 +32,9 @@ Without a service, lists the installed services (like 'sda ls -a').`,
 		Example: `  sda up postgres
   sda up postgres --port 5433:5432 --password secret
   sda up postgres --recreate --volumes -y   # start over with empty data`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: runUp,
+		Args:              cobra.MaximumNArgs(1),
+		RunE:              runUp,
+		ValidArgsFunction: serviceCompletion{withCatalog: true}.complete,
 	}
 	f := cmd.Flags()
 	f.Bool("no-start", false, "Create (or update) the containers without starting them")

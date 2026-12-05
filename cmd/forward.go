@@ -26,8 +26,9 @@ reach a forward through host.docker.internal:<hostPort>.`,
   sda forward supabase db 5432:15432    # 127.0.0.1:15432 -> db:5432
   sda forward ls
   sda forward rm supabase`,
-		Args: cobra.ExactArgs(3),
-		RunE: runForward,
+		Args:              cobra.ExactArgs(3),
+		RunE:              runForward,
+		ValidArgsFunction: completeForward,
 	}
 	cmd.Flags().BoolP("attach", "a", false, "Run in the foreground; Ctrl+C stops the forward")
 	cmd.AddCommand(newForwardLsCmd(), newForwardRmCmd())
@@ -97,9 +98,10 @@ func runForward(cmd *cobra.Command, args []string) error {
 
 func newForwardLsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "ls",
-		Short: "List port forwards",
-		Args:  cobra.NoArgs,
+		Use:               "ls",
+		Short:             "List port forwards",
+		Args:              cobra.NoArgs,
+		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := app.engine()
 			if err != nil {
@@ -143,7 +145,8 @@ func newForwardRmCmd() *cobra.Command {
 			}
 			return cobra.RangeArgs(1, 3)(cmd, args)
 		},
-		RunE: runForwardRm,
+		RunE:              runForwardRm,
+		ValidArgsFunction: completeForwardRm,
 	}
 	cmd.Flags().Bool("all", false, "Remove every forward")
 	return cmd

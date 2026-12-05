@@ -21,8 +21,9 @@ runs without sda as long as the shared network exists:
   docker compose -f postgres.yaml up -d
 
 The output contains the resolved password and absolute paths.`,
-		Args: cobra.ExactArgs(1),
-		RunE: runEject,
+		Args:              cobra.ExactArgs(1),
+		RunE:              runEject,
+		ValidArgsFunction: serviceCompletion{}.complete,
 	}
 	cmd.Flags().StringP("output", "o", "", "Write to this file instead of stdout")
 	return cmd

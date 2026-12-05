@@ -11,11 +11,12 @@ import (
 
 func newRestartCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "restart [service]",
-		Short: "Restart a service",
-		Long:  `Restart the containers of a service (docker compose restart).`,
-		Args:  bulkOrExactArgs,
-		RunE:  runRestart,
+		Use:               "restart [service]",
+		Short:             "Restart a service",
+		Long:              `Restart the containers of a service (docker compose restart).`,
+		Args:              bulkOrExactArgs,
+		RunE:              runRestart,
+		ValidArgsFunction: serviceCompletion{state: stateCreated}.complete,
 	}
 	addBulkFlags(cmd, "Restart")
 	// --stopped stays registered so it fails with a hint to use start, but

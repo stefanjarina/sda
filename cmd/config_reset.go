@@ -33,7 +33,8 @@ backups/<timestamp>/ first.
 --include-local also deletes override.env and compose.override.yaml of the
 affected services. Running services keep running: apply the new files with
 'sda update <service>' or 'sda up <service>'.`,
-		RunE: runConfigReset,
+		RunE:              runConfigReset,
+		ValidArgsFunction: completeCatalogNames,
 	}
 	cmd.Flags().Bool("all", false, "Restore every installed catalog service and the global sda.yaml")
 	cmd.Flags().Bool("include-local", false, "Also delete override.env and compose.override.yaml of the affected services")

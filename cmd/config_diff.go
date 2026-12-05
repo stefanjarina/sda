@@ -65,7 +65,8 @@ files that differ:
   retired    no longer in the catalog
 
 Local files (override.env, compose.override.yaml) never appear.`,
-		RunE: runConfigDiff,
+		RunE:              runConfigDiff,
+		ValidArgsFunction: completeCatalogNames,
 	}
 	cmd.Flags().Bool("all", false, "Also list services that are current")
 	return cmd

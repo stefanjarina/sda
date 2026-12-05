@@ -20,8 +20,9 @@ members whose image or config changed. A running service keeps running
 kept.
 
 Changing the password or network needs 'sda up --recreate --password/--network'.`,
-		Args: bulkOrExactArgs,
-		RunE: runUpdate,
+		Args:              bulkOrExactArgs,
+		RunE:              runUpdate,
+		ValidArgsFunction: serviceCompletion{state: stateCreated}.complete,
 	}
 	addBulkFlags(cmd, "Update", "all", "running")
 	return cmd

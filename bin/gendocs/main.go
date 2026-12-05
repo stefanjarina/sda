@@ -21,6 +21,9 @@ func main() {
 	// regenerating unchanged commands changes no file. (Man page headers keep
 	// the month; set SOURCE_DATE_EPOCH to pin it.)
 	rootCmd.DisableAutoGenTag = true
+	// cobra adds the `completion` command on Execute; add it now so its
+	// pages (bash, zsh, fish, powershell setup) are generated too.
+	rootCmd.InitDefaultCompletionCmd()
 
 	// Create docs directory
 	if err := os.MkdirAll(*outputDir, 0755); err != nil {

@@ -30,8 +30,9 @@ can be piped in. sda exits with the command's exit code.`,
 		Example: `  sda exec postgres -- psql -U postgres -c '\l'
   sda exec redis -- redis-cli ping
   sda exec supabase db -- psql -U postgres < dump.sql`,
-		Args: execArgs,
-		RunE: runExec,
+		Args:              execArgs,
+		RunE:              runExec,
+		ValidArgsFunction: completeExec,
 	}
 }
 

@@ -21,8 +21,9 @@ service are removed.
 
 A project whose service folder was deleted ("(folder removed)" in sda ls) is
 removed by name.`,
-		Args: bulkOrExactArgs,
-		RunE: runRm,
+		Args:              bulkOrExactArgs,
+		RunE:              runRm,
+		ValidArgsFunction: serviceCompletion{state: stateCreated, withOrphans: true}.complete,
 	}
 	cmd.Flags().Bool("volumes", false, "Also remove the service's volumes (its data)")
 	addBulkFlags(cmd, "Remove")
