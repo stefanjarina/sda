@@ -162,6 +162,7 @@ services:
     cliConnectCommand: /opt/firebird/bin/isql -user SYSDBA -password '{{.PASSWORD}}' localhost:/var/lib/firebird/data/sda.fdb
     hasWebConnect: false
     webConnectUrl: ''
+    connectionString: '{{.HOST}}/{{port 3050}}:/var/lib/firebird/data/sda.fdb'
     docker:
       imageName: firebirdsql/firebird
       isPersistent: true
@@ -437,6 +438,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8080
+    connectionString: '{{.HOST}}:{{port 28015}}'
     docker:
       imageName: rethinkdb
       isPersistent: true
@@ -972,6 +974,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8888
+    connectionString: 'http://{{.HOST}}:{{port 8080}}'
     docker:
       imageName: adminer
       isPersistent: false
@@ -1013,6 +1016,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: http://localhost:8180
+    connectionString: 'http://{{.HOST}}:{{port 8080}}'
     docker:
       imageName: quay.io/keycloak/keycloak
       isPersistent: true
@@ -1038,6 +1042,7 @@ services:
     cliConnectCommand: ''
     hasWebConnect: true
     webConnectUrl: https://localhost:9443
+    connectionString: 'https://{{.HOST}}:{{port 9443}}'
     docker:
       imageName: portainer/portainer-ce
       isPersistent: true
