@@ -286,8 +286,8 @@ is `entry`, `internal` or `entry, primary` / `internal, primary`.
 sda connect <service> [member] [-w|--web] [-p PASSWORD]
 ```
 
-1. Pick the `connect[]` item for `member` (default: the first item; with a `member` argument, the
-   item for that member). None → error
+1. Pick the `connect[]` item for `member` (default: the first item, with `--web` the first item
+   that has `web`; with a `member` argument, the item for that member). None → error
    `No connect command for supabase/auth (try: sda exec supabase auth -- sh)`.
 2. `--web`, or item has only `web` → render and open with `utils.OpenURL`.
 3. Otherwise render `cli`, tokenize with `splitArgs()`, run

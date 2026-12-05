@@ -31,6 +31,8 @@ func runConnect(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	web, _ := cmd.Flags().GetBool("web")
+	password, _ := cmd.Flags().GetString("password")
 	var item *config.Connect
 	member := ""
 	if len(args) > 1 {
@@ -39,7 +41,7 @@ func runConnect(cmd *cobra.Command, args []string) error {
 		}
 		item = p.Meta.ConnectFor(member)
 	} else if len(p.Meta.Connect) > 0 {
-		item = &p.Meta.Connect[0]
+		item = defaultConnect(p.Meta.Connect, web)
 		member = item.Member
 	} else {
 		member = p.Meta.Primary
@@ -47,8 +49,6 @@ func runConnect(cmd *cobra.Command, args []string) error {
 	if item == nil {
 		return fmt.Errorf("No connect command for %s/%s (try: sda exec %s %s -- sh)", name, member, name, member)
 	}
-	web, _ := cmd.Flags().GetBool("web")
-	password, _ := cmd.Flags().GetString("password")
 
 	st, err := e.StackOf(name)
 	if err != nil {
@@ -86,6 +86,20 @@ func runConnect(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("Failed to connect to service '%s': %v", name, err)
 	}
 	return nil
+}
+
+// defaultConnect picks the item used without a member argument: the first
+// one, or with --web the first one that has a web UI (falling back to the
+// first, which then reports that there is none).
+func defaultConnect(items []config.Connect, web bool) *config.Connect {
+	if web {
+		for i := range items {
+			if items[i].Web != "" {
+				return &items[i]
+			}
+		}
+	}
+	return &items[0]
 }
 
 // renderLiveURL renders a web template against the running stack's ports.

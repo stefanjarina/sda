@@ -282,10 +282,13 @@ func TestConnect(t *testing.T) {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 	h.run("connect", "stack", "api").ok(t).contains(t, "Opening http://localhost:3001")
+	// --web without a member: the first item with a web UI, not the CLI-only first item.
+	h.run("connect", "stack", "--web").ok(t).contains(t, "Opening http://localhost:3001")
 	h.run("connect", "stack", "db", "--web").expect(t, 1).errContains(t, "No web UI for stack/db")
 	h.run("connect", "stack", "web").expect(t, 1).errContains(t, "No connect command for stack/web (try: sda exec stack web -- sh)")
 	h.run("connect", "redis").expect(t, 1).errContains(t, "No connect command for redis/redis (try: sda exec redis redis -- sh)")
-	if !slices.Equal(h.opened, []string{"http://localhost:3001"}) {
+	h.run("connect", "postgres", "--web").expect(t, 1).errContains(t, "No web UI for postgres/postgres")
+	if !slices.Equal(h.opened, []string{"http://localhost:3001", "http://localhost:3001"}) {
 		t.Errorf("opened = %v", h.opened)
 	}
 
