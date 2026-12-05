@@ -169,7 +169,9 @@ func runUp(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("Failed to start service '%s': %v", name, err)
 	}
 
-	e, p, err := prepareService(name, nil)
+	// Flag values win over override.env for this run (network, generated
+	// override, variables) and are persisted in step 4.
+	e, p, err := prepareService(name, flags.vars)
 	if err != nil {
 		return fail(err)
 	}

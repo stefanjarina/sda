@@ -1,0 +1,20 @@
+Stack
+Web, API and database
+
+Service:                 stack
+Project:                 sda-stack
+State:                   running
+Folder:                  <folder>
+Category:                platform
+override.env:            SDA_PASSWORD=****, SDA_PORT_WEB_80=8080
+compose.override.yaml:   yes
+
+MEMBER   CONTAINER         STATE     HEALTH    IMAGE        PORTS       ROLE
+api      sda-stack-api-1   running   -         api:latest   3000→3000   entry
+db       sda-stack-db-1    running   healthy   db:latest    -           internal
+web      sda-stack-web-1   running   healthy   web:latest   8080→80     entry, primary
+
+Endpoints:
+  web: http://localhost:8080
+  api: http://localhost:3000/v1
+  db: postgresql://postgres:fromdotenv@stack-db:5432

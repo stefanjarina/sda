@@ -1,0 +1,5 @@
+    NAME                    STATE     CONTAINERS   PORTS       IMAGE
+○   gone (folder removed)   created   0/1                      app:latest
+●   postgres                running   1/1          5432→5432   postgres:latest
+✗   redis                   stopped   0/1                      redis:latest
+◐   stack                   partial   2/3          8080→80     web:latest

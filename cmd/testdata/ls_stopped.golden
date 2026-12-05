@@ -1,0 +1,3 @@
+    NAME                    STATE     CONTAINERS   PORTS   IMAGE
+○   gone (folder removed)   created   0/1                  app:latest
+✗   redis                   stopped   0/1                  redis:latest

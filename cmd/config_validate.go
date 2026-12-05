@@ -234,7 +234,11 @@ func validateScope(scope string, globalOnly bool) (r validationReport) {
 
 	for _, port := range slices.Sorted(maps.Keys(portOwners)) {
 		if owners := portOwners[port]; len(owners) > 1 {
-			r.warnf("", "host port %d is published by %s; only one of them can run at a time (or set portConflict: increment)", port, strings.Join(owners, ", "))
+			hint := "only one of them can run at a time (or set portConflict: increment)"
+			if global.PortConflict != config.PortConflictFail {
+				hint = "the one started second is moved to another port"
+			}
+			r.warnf("", "host port %d is published by %s; %s", port, strings.Join(owners, ", "), hint)
 		}
 	}
 	for _, m := range slices.Sorted(maps.Keys(memberOwners)) {
