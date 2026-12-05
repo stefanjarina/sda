@@ -60,6 +60,7 @@ func newRootCmd() *cobra.Command {
 		newShowCmd(),
 		newConnectCmd(),
 		newUpdateCmd(),
+		newConfigCmd(),
 	)
 
 	return root
@@ -102,26 +103,34 @@ func classifyConfigReadError(err error, userSupplied bool) (configReadAction, st
 	return configFail, fmt.Sprintf("Failed to read config %s: %v", cfgFile, err)
 }
 
-func initConfig() error {
-	userSupplied := cfgFile != ""
-	if userSupplied {
-		viper.SetConfigFile(cfgFile)
-	} else {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		cfgPath := filepath.Join(home, ".config", "sda")
-		cfgFile = filepath.Join(cfgPath, "sda.yaml")
-
-		if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-			if err := os.MkdirAll(cfgPath, 0700); err != nil {
-				return fmt.Errorf("Error creating config directory: %v", err)
-			}
-		}
-
-		viper.SetConfigFile(cfgFile)
+// resolveConfigFile points cfgFile at the active config file: the --config
+// value, or $HOME/.config/sda/sda.yaml (whose directory it creates). It
+// reports whether the path was supplied by the user.
+func resolveConfigFile() (userSupplied bool, err error) {
+	if cfgFile != "" {
+		return true, nil
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false, err
+	}
+	cfgPath := filepath.Join(home, ".config", "sda")
+	cfgFile = filepath.Join(cfgPath, "sda.yaml")
+
+	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+		if err := os.MkdirAll(cfgPath, 0700); err != nil {
+			return false, fmt.Errorf("Error creating config directory: %v", err)
+		}
+	}
+	return false, nil
+}
+
+func initConfig() error {
+	userSupplied, err := resolveConfigFile()
+	if err != nil {
+		return err
+	}
+	viper.SetConfigFile(cfgFile)
 
 	viper.SetEnvPrefix("SDA")
 	viper.AutomaticEnv()

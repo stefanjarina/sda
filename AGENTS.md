@@ -49,6 +49,10 @@ Defined in `cmd/` directory:
 * `show.go` - Show service details (Docker only)
 * `connect.go` - Connect to services (Docker only)
 * `update.go` - Pull the latest image and recreate a service, keeping volumes (acts as `docker pull` + recreate / `docker compose pull` + `up`)
+* `config.go` - `sda config` (`path`, `edit`) plus shared helpers: `parseConfig()` decodes YAML with a private viper instance (and reports unknown keys), `ensureConfigFile()`. Its own `PersistentPreRunE` replaces the root one and only resolves the path (`resolveConfigFile()`), so these commands work on a broken `sda.yaml`
+* `config_validate.go` - `sda config validate`: collects every error/warning (`validationReport`) instead of stopping at the first
+* `config_diff.go` - `sda config diff`: per-service comparison with the embedded defaults (missing / changed / custom), field-level via `diffFields()`
+* `config_reset.go` - `sda config reset`: `mergeDefaults()` edits the `go.yaml.in/yaml/v3` node tree so user comments, quoting and order survive; writes `sda.yaml.bak` first
 
 ### Configuration Layer
 
@@ -292,6 +296,21 @@ from the container's, and leaves a stopped service stopped. `--port`/`--volume`/
 from `create` are not carried over. Compose: `docker compose pull` then `up` (or `create` if the
 stack is stopped), which recreates only changed containers.
 
+**config** - Inspect and maintain the config file (does not load/validate the config first, so it works on a broken file)
+
+```bash
+sda config path                # print the active config file path
+sda config edit                # open it in $VISUAL / $EDITOR (notepad on Windows, vi elsewhere), then validate
+sda config validate            # YAML, unknown keys, templates, compose paths, names, ports; exit 1 on errors
+sda config diff                # compare with the embedded defaults: missing / changed / custom services
+sda config reset               # add default services the config lacks (custom services untouched)
+sda config reset <service>...  # restore these services to their default definition
+sda config reset --all         # replace the whole file with the defaults
+```
+
+Host ports shared by several services are validation warnings, not errors (the defaults
+themselves share 3306, 8080, ...). `reset` always writes `sda.yaml.bak` and asks first unless `-y`.
+
 ### Docker-Only Commands
 
 **show** - Show service information
@@ -336,7 +355,8 @@ sda/
 │   ├── logs.go            # Logs command
 │   ├── show.go            # Show command
 │   ├── connect.go         # Connect command
-│   └── update.go          # Update command (pull + recreate)
+│   ├── update.go          # Update command (pull + recreate)
+│   └── config*.go         # config path/edit/validate/diff/reset
 ├── internal/
 │   ├── config/            # Configuration management
 │   │   └── config.go      # Config structs and methods
@@ -642,6 +662,8 @@ their `Compose` field is `true` in JSON output.
 * `github.com/spf13/cobra` - CLI framework
 * `github.com/spf13/viper` - Configuration management
 * `github.com/erikgeiser/promptkit` - Interactive prompts
+* `go.yaml.in/yaml/v3` - YAML node tree for `config reset` (already pulled in by viper)
+* `github.com/go-viper/mapstructure/v2` - strict decoding for unknown-key detection in `config validate` (already pulled in by viper)
 
 No Docker SDK dependency: `internal/docker` shells out to the `docker` binary via `os/exec`
 instead (see `internal/docker/exec.go`). This was a deliberate simplification - sda is a thin

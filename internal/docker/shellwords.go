@@ -40,3 +40,9 @@ func splitArgs(s string) []string {
 
 	return args
 }
+
+// SplitArgs is splitArgs for callers outside this package (e.g. turning
+// $EDITOR into argv). Backslashes are kept literally, so Windows paths work.
+func SplitArgs(s string) []string {
+	return splitArgs(s)
+}
