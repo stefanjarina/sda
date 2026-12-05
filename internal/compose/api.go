@@ -58,8 +58,9 @@ func New(global *config.Global) (*Engine, error) {
 
 // NewWithRunner returns an Engine that sends every docker invocation to
 // runner. Meant for tests: the cache dir is under the config dir, the
-// environment is empty, the host is never probed and streams are discarded
-// (set Stdout/Stderr to capture them).
+// environment is empty, the host is never probed, FreePort hands out
+// 49152, 49153, ... without opening a socket, and streams are discarded (set
+// Stdout/Stderr to capture them).
 func NewWithRunner(global *config.Global, runner Runner) (*Engine, error) {
 	if global == nil {
 		return nil, fmt.Errorf("config is required")
@@ -71,6 +72,11 @@ func NewWithRunner(global *config.Global, runner Runner) (*Engine, error) {
 	e.CacheDir = filepath.Join(global.Dir, ".cache", "sda")
 	e.Environ = func() []string { return nil }
 	e.DockerIsLocal = func() bool { return true }
+	next := 49152
+	e.FreePort = func() (int, error) {
+		next++
+		return next - 1, nil
+	}
 	e.Stdin = strings.NewReader("")
 	e.Stdout = io.Discard
 	e.Stderr = io.Discard

@@ -265,6 +265,10 @@ func TestUpPortConflict(t *testing.T) {
 		if len(doc.Ports) != 1 || !doc.Ports[0].Remapped {
 			t.Errorf("ports = %+v", doc.Ports)
 		}
+		// The fake engine's FreePort hands out 49152 first (no real socket).
+		if env := h.readFile(h.svcFile("postgres", "override.env")); !strings.Contains(env, "SDA_PORT_5432=49152") {
+			t.Errorf("override.env = %q", env)
+		}
 	})
 }
 
