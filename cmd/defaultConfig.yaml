@@ -8,7 +8,7 @@ services:
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P '{{.PASSWORD}}'
+    cliConnectCommand: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
     docker:
@@ -57,7 +57,7 @@ services:
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: mysql -uroot -p'{{.PASSWORD}}'
+    cliConnectCommand: mariadb -uroot -p'{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
     docker:
@@ -103,7 +103,7 @@ services:
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: mongo -u admin -p {{.PASSWORD}}
+    cliConnectCommand: mongosh -u admin -p '{{.PASSWORD}}'
     hasWebConnect: false
     webConnectUrl: ''
     docker:
@@ -226,7 +226,7 @@ services:
     hasWebConnect: false
     webConnectUrl: ''
     docker:
-      imageName: yandex/clickhouse-server
+      imageName: clickhouse/clickhouse-server
       isPersistent: true
       envVars: []
       additionalDockerArguments:
@@ -700,7 +700,7 @@ services:
     hasWebConnect: true
     webConnectUrl: http://localhost:9000
     docker:
-      imageName: portainer/portainer
+      imageName: portainer/portainer-ce
       isPersistent: true
       envVars: []
       additionalDockerArguments: []
@@ -711,7 +711,7 @@ services:
           container: 9000
       volumes:
         - source: '{{.NAME}}-data'
-          target: /data portainer/portainer
+          target: /data
           isNamed: true
         - source: /var/run/docker.sock
           target: /var/run/docker.sock
