@@ -139,6 +139,7 @@ func (d *Api) toServiceInfo(e psEntry) ServiceInfo {
 		Version:       getVersionFromImageName(e.Image),
 		Ports:         parsePorts(e.Ports),
 		Status:        e.Status,
+		State:         e.State,
 		StatusIcon:    statusIcon,
 	}
 }

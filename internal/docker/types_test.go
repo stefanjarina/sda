@@ -14,6 +14,7 @@ func TestServiceInfoJSONKeys(t *testing.T) {
 		Version:       "latest",
 		Ports:         []string{"5432:5432"},
 		Status:        "Up 1 minute",
+		State:         "running",
 		StatusIcon:    "●",
 		Compose:       false,
 	})
@@ -24,7 +25,7 @@ func TestServiceInfoJSONKeys(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"name", "containerName", "id", "image", "version", "ports", "status", "statusIcon", "compose"}
+	want := []string{"name", "containerName", "id", "image", "version", "ports", "status", "state", "statusIcon", "compose"}
 	if len(got) != len(want) {
 		t.Fatalf("got %d keys (%s), want %d", len(got), b, len(want))
 	}

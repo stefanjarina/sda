@@ -196,3 +196,14 @@ func (d *Api) ListCompose() ([]ServiceInfo, error) {
 	}
 	return infos, nil
 }
+
+// ComposeStatus reports whether a compose service's project exists and, if
+// so, whether any of its containers is running.
+func (d *Api) ComposeStatus(service config.Service) (exists, running bool, err error) {
+	states, err := d.composeStatesFromDocker()
+	if err != nil {
+		return false, false, err
+	}
+	state, ok := states[service.Name]
+	return ok, state == composeStateRunning, nil
+}

@@ -29,6 +29,7 @@ func newCreateCmd() *cobra.Command {
 	cmd.Flags().Bool("recreate", false, "Remove existing container before creating")
 	cmd.Flags().Bool("volumes", false, "Also remove volumes when recreating (requires --recreate)")
 	cmd.Flags().Bool("build", false, "Build images before starting (compose services only)")
+	cmd.Flags().Bool("pull", false, "Pull the latest image even if it exists locally (docker pull / docker compose pull)")
 	cmd.Flags().StringSlice("port", nil, "Port mapping (HOST:CONTAINER or IP:HOST:CONTAINER, can be specified multiple times)")
 	cmd.Flags().StringSlice("volume", nil, "Volume mapping (SOURCE:TARGET[:OPTIONS], e.g. data:/data:ro or C:\\data:/data, can be specified multiple times)")
 	cmd.Flags().StringSliceP("env", "e", nil, "Environment variable (KEY=VALUE, can be specified multiple times)")
@@ -54,9 +55,10 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	yes, _ := cmd.Flags().GetBool("yes")
 	build, _ := cmd.Flags().GetBool("build")
 	noStart, _ := cmd.Flags().GetBool("no-start")
+	pull, _ := cmd.Flags().GetBool("pull")
 
 	if service.IsComposeService() {
-		return createCompose(*service, docker.ComposeUpOptions{Build: build, Recreate: recreate, NoStart: noStart}, removeVolumes, yes)
+		return createCompose(*service, docker.ComposeUpOptions{Build: build, Recreate: recreate, NoStart: noStart}, removeVolumes, pull, yes)
 	}
 
 	if build {
@@ -158,18 +160,15 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if !cli.CheckNetwork(network) {
-		if !yes {
-			ok, err := confirm(fmt.Sprintf("Network '%s' does not exist. Create it? (Y/n): ", network))
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return fmt.Errorf("Aborting: network must exist to create service")
-			}
-		}
-		if err := cli.CreateNetwork(network); err != nil {
-			return fmt.Errorf("Failed to create network '%s': %v", network, err)
+	if err := ensureNetwork(cli, network, yes); err != nil {
+		return err
+	}
+
+	// Pull before removing anything, so a failed pull (offline, bad tag)
+	// leaves an existing service as it was.
+	if pull {
+		if err := cli.PullImage(docker.ImageRef(&override)); err != nil {
+			return fmt.Errorf("Failed to pull image: %v", err)
 		}
 	}
 
@@ -215,20 +214,49 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// ensureNetwork creates network when it does not exist yet, asking first
+// unless yes is set.
+func ensureNetwork(cli *docker.Api, network string, yes bool) error {
+	if cli.CheckNetwork(network) {
+		return nil
+	}
+	if !yes {
+		ok, err := confirm(fmt.Sprintf("Network '%s' does not exist. Create it? (Y/n): ", network))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("Aborting: network must exist to create service")
+		}
+	}
+	if err := cli.CreateNetwork(network); err != nil {
+		return fmt.Errorf("Failed to create network '%s': %v", network, err)
+	}
+	return nil
+}
+
 // createCompose brings up a compose service, first taking the existing stack
-// down when recreating.
-func createCompose(service config.Service, opts docker.ComposeUpOptions, removeVolumes, yes bool) error {
+// down when recreating. With pull, images are refreshed before anything is
+// taken down.
+func createCompose(service config.Service, opts docker.ComposeUpOptions, removeVolumes, pull, yes bool) error {
 	client, err := newDockerClient()
 	if err != nil {
 		return err
 	}
 
-	if opts.Recreate {
-		if !yes {
-			if err := confirmOrCancel(createConfirmMessage(service.Name, true, removeVolumes)); err != nil {
-				return err
-			}
+	if opts.Recreate && !yes {
+		if err := confirmOrCancel(createConfirmMessage(service.Name, true, removeVolumes)); err != nil {
+			return err
 		}
+	}
+
+	if pull {
+		if err := client.ComposePull(service); err != nil {
+			return fmt.Errorf("Failed to pull images for compose service '%s': %v", service.Name, err)
+		}
+	}
+
+	if opts.Recreate {
 		if err := client.ComposeDown(service, removeVolumes); err != nil {
 			return fmt.Errorf("Failed to bring down existing compose service '%s': %v", service.Name, err)
 		}

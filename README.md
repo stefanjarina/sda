@@ -64,6 +64,11 @@ sda create mssql
 sda create mssql -p mypassword
 # Create a new service with custom password and do not start it immediately
 sda create mssql -p mypassword --no-start
+# Recreate a service with a freshly pulled image (volumes are kept)
+sda create mssql --recreate --pull
+
+# Pull the latest image and recreate the service only if it changed
+sda update mssql
 
 # Start a service
 sda start mssql

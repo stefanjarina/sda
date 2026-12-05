@@ -24,8 +24,7 @@ func (d *Api) Create(service *config.Service, network, password string) error {
 		return fmt.Errorf("service %s already exists", service.Name)
 	}
 
-	imageRef := fmt.Sprintf("%s:%s", service.Docker.ImageName, service.Version)
-	if err := d.fetchImageIfNotExists(imageRef); err != nil {
+	if err := d.fetchImageIfNotExists(ImageRef(service)); err != nil {
 		return err
 	}
 
@@ -91,7 +90,7 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 		args = append(args, splitArgs(extra)...)
 	}
 
-	args = append(args, fmt.Sprintf("%s:%s", service.Docker.ImageName, service.Version))
+	args = append(args, ImageRef(service))
 
 	// Split before rendering so a password containing spaces or quotes stays
 	// a single argv token.
@@ -108,6 +107,12 @@ func buildCreateArgs(service *config.Service, containerName, network, password s
 	return args, nil
 }
 
+// ImageRef returns the "image:tag" reference a docker service is created
+// from, e.g. "postgres:16".
+func ImageRef(service *config.Service) string {
+	return fmt.Sprintf("%s:%s", service.Docker.ImageName, service.Version)
+}
+
 // fetchImageIfNotExists pulls imageRef (e.g. "postgres:16") unless it is
 // already present locally.
 func (d *Api) fetchImageIfNotExists(imageRef string) error {
@@ -115,6 +120,23 @@ func (d *Api) fetchImageIfNotExists(imageRef string) error {
 		return nil
 	}
 
+	return d.PullImage(imageRef)
+}
+
+// PullImage pulls imageRef unconditionally, refreshing a tag such as
+// "latest" that already exists locally.
+func (d *Api) PullImage(imageRef string) error {
 	utils.Progress("Pulling image '%s'...\n", imageRef)
 	return d.run("pull", imageRef)
+}
+
+// ImageID returns the ID of the local image imageRef points at.
+func (d *Api) ImageID(imageRef string) (string, error) {
+	return d.capture("image", "inspect", "--format", "{{.Id}}", imageRef)
+}
+
+// ContainerImageID returns the ID of the image the service's container was
+// created from. It differs from ImageID(ref) once a newer image is pulled.
+func (d *Api) ContainerImageID(name string) (string, error) {
+	return d.capture("container", "inspect", "--format", "{{.Image}}", d.containerName(name))
 }

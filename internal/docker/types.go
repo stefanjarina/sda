@@ -10,7 +10,10 @@ type ServiceInfo struct {
 	Version       string   `json:"version"`
 	Ports         []string `json:"ports"`
 	Status        string   `json:"status"`
-	StatusIcon    string   `json:"statusIcon"`
+	// State is docker's container state ("running", "exited", "created",
+	// ...); empty for compose services.
+	State      string `json:"state"`
+	StatusIcon string `json:"statusIcon"`
 	// Compose is true for compose-stack services, which are managed with
 	// `docker compose` instead of a single `{prefix}-{name}` container.
 	Compose bool `json:"compose"`

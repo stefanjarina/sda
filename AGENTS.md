@@ -48,6 +48,7 @@ Defined in `cmd/` directory:
 * `logs.go` - View service logs
 * `show.go` - Show service details (Docker only)
 * `connect.go` - Connect to services (Docker only)
+* `update.go` - Pull the latest image and recreate a service, keeping volumes (acts as `docker pull` + recreate / `docker compose pull` + `up`)
 
 ### Configuration Layer
 
@@ -69,9 +70,10 @@ Located in `internal/docker/`:
 * `dockertest/fake.go` - `FakeRunner`: records argv and answers from stubs (`On(tokens...).Returns/Fails/Times`), plus `PsLine()` for `docker ps` JSON
 * `exec.go` - Builds every invocation and sends it through the `Runner`: `capture` (silent, returns stdout, error includes stderr), `run` (stdout/stderr attached, for pull/compose progress), `runInteractive` (+ stdin, for `docker exec -it`)
   * Daemon-unreachable stderr ("Cannot connect to the Docker daemon", "failed to connect to the docker API", ...) is mapped to `ErrDaemonNotRunning`, so every command reports "Docker is not running" instead of raw CLI output - no pre-flight check, zero extra cost
-* `create.go` - Builds `docker create` argv from a `config.Service` (`buildCreateArgs`), pulls the image first if missing
+* `create.go` - Builds `docker create` argv from a `config.Service` (`buildCreateArgs`), pulls the image first if missing; `PullImage` (forced pull), `ImageID`/`ContainerImageID` (used by `update` to skip recreation when nothing changed)
 * `compose.go` - Wraps the `docker compose` CLI
   * `ComposeUp()` - `docker compose up --detach --remove-orphans [--build] [--force-recreate]`
+  * `ComposePull()` - `docker compose pull --ignore-buildable`
   * `ComposeStart()` - `docker compose start`
   * `ComposeStop()` - `docker compose stop`
   * `ComposeDown()` - `docker compose down --remove-orphans [--volumes]`
@@ -225,6 +227,7 @@ sda create [service] [flags]
   --recreate        # Recreate if exists
   --volumes         # Remove volumes when recreating
   --no-start        # Create but don't start
+  --pull            # Pull the image even if present locally (compose: docker compose pull); runs before --recreate removes anything
   --port [IP:]HOST:CONTAINER  # Override port mapping (docker only); IP binds one interface, IPv6 bracketed ([::1]:5432:5432); ports 1-65535
   --volume SRC:TGT[:OPTS]  # Override volume mapping (docker only); SRC may be C:\path, OPTS e.g. ro, rw, z
   --env KEY=VALUE   # Override environment variable (docker only)
@@ -275,6 +278,19 @@ sda list [flags]
   -f, --format FORMAT  # Output format (table|json)
 ```
 
+**update** - Pull the latest image and recreate the service, preserving volumes
+
+```bash
+sda update [service]
+  -n, --network NAME  # Network to recreate on (docker only, default from config)
+  -p, --password PASS # Password to recreate with (docker only, default from config)
+```
+
+Docker: keeps the container's current image tag, recreates only if the pulled image ID differs
+from the container's, and leaves a stopped service stopped. `--port`/`--volume`/`--env` overrides
+from `create` are not carried over. Compose: `docker compose pull` then `up` (or `create` if the
+stack is stopped), which recreates only changed containers.
+
 ### Docker-Only Commands
 
 **show** - Show service information
@@ -318,7 +334,8 @@ sda/
 │   ├── table.go           # ANSI/width-aware table renderer
 │   ├── logs.go            # Logs command
 │   ├── show.go            # Show command
-│   └── connect.go         # Connect command
+│   ├── connect.go         # Connect command
+│   └── update.go          # Update command (pull + recreate)
 ├── internal/
 │   ├── config/            # Configuration management
 │   │   └── config.go      # Config structs and methods
@@ -549,6 +566,10 @@ if service != nil && service.IsComposeService() {
 **Compose-only flags:**
 
 * `--build` (create command) - Shows warning if used with Docker service
+
+**Flags that work with both (create):**
+
+* `--pull` - `docker pull <image>:<version>` for Docker, `docker compose pull --ignore-buildable` for Compose
 
 **Docker-only flags:**
 
