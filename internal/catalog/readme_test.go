@@ -64,7 +64,7 @@ func TestReadmeServiceTable(t *testing.T) {
 		return
 	}
 	if !*update {
-		t.Fatalf("the service table in README.md is out of date: run go test ./internal/catalog -run TestReadmeServiceTable -update\n--- got\n%s\n--- want\n%s", got, want)
+		t.Fatalf("the service table in README.md is out of date: run `task docs` (or go test ./internal/catalog -run TestReadmeServiceTable -update) and commit README.md\n--- got\n%s\n--- want\n%s", got, want)
 	}
 	var out bytes.Buffer
 	out.Write(readme[:start+len(tableStart)])
