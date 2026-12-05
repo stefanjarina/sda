@@ -98,14 +98,6 @@ func rejectNoOpBulk(verb string, running, stopped bool) error {
 	return nil
 }
 
-func mustDockerClient() *docker.Api {
-	client, err := docker.New(&config.CONFIG)
-	if err != nil {
-		utils.ErrorAndExit(err.Error())
-	}
-	return client
-}
-
 func lookupConfiguredService(name string) (*config.Service, error) {
 	svc := config.CONFIG.GetServiceByName(name)
 	if svc == nil {
@@ -241,21 +233,24 @@ func (o *bulkOutcome) document() bulkDocument {
 	return bulkDocument{OK: o.ok, Failed: o.failed, Warnings: o.warns}
 }
 
-func (o *bulkOutcome) finish() {
+// finish emits the JSON document (in JSON mode) and returns an error when
+// any service failed.
+func (o *bulkOutcome) finish() error {
 	if utils.JSONMode() {
 		utils.JSON(o.document())
 		if len(o.failed) > 0 {
-			utils.ErrorAndExit("")
+			return errReported
 		}
-		return
+		return nil
 	}
 	if len(o.failed) > 0 {
 		names := make([]string, len(o.failed))
 		for i, f := range o.failed {
 			names[i] = f.Service
 		}
-		utils.ErrorAndExit(fmt.Sprintf("Failed to %s: %s", o.verb, strings.Join(names, ", ")))
+		return fmt.Errorf("Failed to %s: %s", o.verb, strings.Join(names, ", "))
 	}
+	return nil
 }
 
 func emitEmptyBulk(msg string) {
@@ -278,28 +273,28 @@ type bulkSpec struct {
 	afterAll func(*bulkOutcome)
 }
 
-func runBulk(client *docker.Api, sel bulkSelector, spec bulkSpec) {
+func runBulk(client *docker.Api, sel bulkSelector, spec bulkSpec) error {
 	if err := sel.validate(); err != nil {
-		utils.ErrorAndExit(err.Error())
+		return err
 	}
 	if err := rejectNoOpBulk(spec.verb, sel.running, sel.stopped); err != nil {
-		utils.ErrorAndExit(err.Error())
+		return err
 	}
 	services, actionDesc, err := sel.list(client)
 	if err != nil {
-		utils.ErrorAndExit(fmt.Sprintf("Failed to list services: %v", err))
+		return fmt.Errorf("Failed to list services: %v", err)
 	}
 	if len(services) == 0 {
 		emitEmptyBulk(spec.empty)
-		return
+		return nil
 	}
 	if !spec.yes {
 		names := make([]string, len(services))
 		for i, s := range services {
 			names[i] = s.Name
 		}
-		if !utils.Confirm(bulkPrompt(spec.prompt, actionDesc, names, spec.volumes)) {
-			utils.Cancelled()
+		if err := confirmOrCancel(bulkPrompt(spec.prompt, actionDesc, names, spec.volumes)); err != nil {
+			return err
 		}
 	}
 	outcome := newBulkOutcome(spec.verb, spec.started)
@@ -313,7 +308,7 @@ func runBulk(client *docker.Api, sel bulkSelector, spec bulkSpec) {
 	if spec.afterAll != nil {
 		spec.afterAll(outcome)
 	}
-	outcome.finish()
+	return outcome.finish()
 }
 
 // volumeOptions are the mount options `docker run --volume` accepts in its
@@ -392,4 +387,16 @@ func parseVolumeFlag(value string) (config.Volume, error) {
 		Options: options,
 		IsNamed: !isBind,
 	}, nil
+}
+
+// requireContainer returns an error unless the service's container exists.
+func requireContainer(client *docker.Api, name string) error {
+	exists, err := client.Exists(name)
+	if err != nil {
+		return fmt.Errorf("Failed to check if service '%s' exists: %v", name, err)
+	}
+	if !exists {
+		return fmt.Errorf("Service '%s' not found", name)
+	}
+	return nil
 }
