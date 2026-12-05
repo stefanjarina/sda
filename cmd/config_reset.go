@@ -117,6 +117,10 @@ func runConfigReset(cmd *cobra.Command, args []string) error {
 		return reportReset(res, all)
 	}
 
+	// Installing writes into folders that do not exist: only upgrades,
+	// restores and the global file overwrite something worth a backup.
+	needsBackup := len(upgrade) > 0 || len(restore) > 0 || res.Global
+
 	if !yesFlag(cmd) {
 		var parts []string
 		if len(upgrade) > 0 {
@@ -134,21 +138,27 @@ func runConfigReset(cmd *cobra.Command, args []string) error {
 		if includeLocal {
 			parts = append(parts, "delete their override.env and compose.override.yaml")
 		}
-		question := fmt.Sprintf("%s (a backup is made first)? (Y/n): ", capitalize(strings.Join(parts, "; ")))
+		note := ""
+		if needsBackup {
+			note = " (a backup is made first)"
+		}
+		question := fmt.Sprintf("%s%s? (Y/n): ", capitalize(strings.Join(parts, "; ")), note)
 		if err := confirmOrCancel(question); err != nil {
 			return err
 		}
 	}
 
-	backup, err := store.Backup(slices.Concat(upgrade, restore), resetNow())
-	if err != nil {
-		return fmt.Errorf("Backup failed, nothing was changed: %v", err)
-	}
-	res.Backup = backup
-	if res.Global {
-		if data, err := os.ReadFile(cfgFile); err == nil {
-			if err := os.WriteFile(filepath.Join(backup, config.GlobalFileName), data, 0600); err != nil {
-				return fmt.Errorf("Backup failed, nothing was changed: %v", err)
+	if needsBackup {
+		backup, err := store.Backup(slices.Concat(upgrade, restore), resetNow())
+		if err != nil {
+			return fmt.Errorf("Backup failed, nothing was changed: %v", err)
+		}
+		res.Backup = backup
+		if res.Global {
+			if data, err := os.ReadFile(cfgFile); err == nil {
+				if err := os.WriteFile(filepath.Join(backup, config.GlobalFileName), data, 0600); err != nil {
+					return fmt.Errorf("Backup failed, nothing was changed: %v", err)
+				}
 			}
 		}
 	}

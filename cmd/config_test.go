@@ -324,6 +324,29 @@ func TestConfigCatalogAddsFile(t *testing.T) {
 	}
 }
 
+// Installing only (new / removed services) overwrites nothing: no backup
+// folder, no Backup line, no backup promised in the prompt.
+func TestConfigResetInstallOnlyMakesNoBackup(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h)
+	h.answer(true)
+	res := h.run("config", "reset", "cassandra").ok(t)
+	res.contains(t, "Installed 'cassandra' from the catalog")
+	if strings.Contains(res.stdout, "Backup:") {
+		t.Errorf("stdout = %q", res.stdout)
+	}
+	if len(h.prompts) != 1 || strings.Contains(h.prompts[0], "backup") {
+		t.Errorf("prompts = %q", h.prompts)
+	}
+	if _, err := os.Stat(filepath.Join(h.dir, "backups")); !os.IsNotExist(err) {
+		t.Errorf("backups/ created: %v", err)
+	}
+	doc := decodeJSON[resetResult](t, h.run("config", "reset", "mariadb", "-y", "--json").ok(t).stdout)
+	if doc.Backup != "" || !slices.Contains(doc.Installed, "mariadb") {
+		t.Errorf("doc = %+v", doc)
+	}
+}
+
 func TestConfigResetServices(t *testing.T) {
 	h := newHarness(t)
 	catalogEnv(t, h)
