@@ -1,9 +1,12 @@
 package config
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/stefanjarina/sda/internal/catalog"
 )
@@ -203,7 +206,17 @@ func TestEmbeddedCatalogMeta(t *testing.T) {
 		if err := m.Validate(); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if err := m.Resolve([]string{name}); err != nil {
+		composeData, err := c.ReadFile(name, "compose.yaml")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var doc struct {
+			Services map[string]yaml.Node `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(composeData, &doc); err != nil {
+			t.Fatalf("%s/compose.yaml: %v", name, err)
+		}
+		if err := m.Resolve(slices.Sorted(maps.Keys(doc.Services))); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

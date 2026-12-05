@@ -1,0 +1,19 @@
+name: Supabase
+description: Postgres, Auth, REST, Realtime, Storage, Edge Functions and Studio
+category: platform
+primary: api-gw
+entry: [api-gw, supavisor]
+connect:
+  - member: db
+    cli: psql -U postgres
+  - member: api-gw
+    web: 'http://{{.HOST}}:{{port 8000}}'
+endpoints:
+  - name: api
+    url: 'http://{{.HOST}}:{{port 8000}}'
+  - name: db
+    member: supavisor
+    url: 'postgresql://postgres.{{env "POOLER_TENANT_ID"}}:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 5432}}/{{env "POSTGRES_DB"}}'
+  - name: pooler
+    member: supavisor
+    url: 'postgresql://postgres.{{env "POOLER_TENANT_ID"}}:{{env "POSTGRES_PASSWORD"}}@{{.HOST}}:{{port 6543}}/{{env "POSTGRES_DB"}}'
