@@ -197,7 +197,7 @@ func TestCreateDockerService(t *testing.T) {
 	res.expect(t, 0)
 
 	got := h.fake.Commands()
-	want := []string{"ps", "network inspect sda-net", "ps", "image inspect postgres:16", "create", "start sda-postgres"}
+	want := []string{"ps", "ps", "network inspect sda-net", "ps", "image inspect postgres:16", "create", "start sda-postgres"}
 	if len(got) != len(want) {
 		t.Fatalf("calls = %q", got)
 	}
@@ -259,6 +259,50 @@ func TestCreateRejectsInvalidInputBeforeDocker(t *testing.T) {
 				t.Errorf("docker invoked %d times: %q", n, h.fake.Commands())
 			}
 		})
+	}
+}
+
+// psMysqlOn5432 is a running sda container publishing postgres' default port.
+func psMysqlOn5432() string {
+	return `{"ID":"id","Names":"sda-mysql","Image":"mysql:8","Ports":"0.0.0.0:5432->3306/tcp","Status":"Up","State":"running","Labels":"sda.managed=true,sda.service=mysql,sda.prefix=sda"}` + "\n"
+}
+
+func TestCreatePortConflictFailsBeforePrompts(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps", "status=running").Returns(psMysqlOn5432())
+
+	res := h.run("create", "postgres")
+	res.expect(t, 1)
+	for _, s := range []string{"port 5432", "service 'mysql'", "--port <HOST>:5432"} {
+		if !strings.Contains(res.stderr, s) {
+			t.Errorf("stderr %q lacks %q", res.stderr, s)
+		}
+	}
+	if len(h.prompts) != 0 {
+		t.Errorf("prompted despite conflict: %q", h.prompts)
+	}
+	if h.fake.Called("create") || h.fake.Called("network") {
+		t.Errorf("docker changed after conflict: %q", h.fake.Commands())
+	}
+}
+
+func TestCreatePortOverrideAvoidsConflict(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps", "status=running").Returns(psMysqlOn5432())
+
+	h.run("create", "postgres", "-y", "--port", "5433:5432").expect(t, 0)
+	if !h.fake.Called("start", "sda-postgres") {
+		t.Errorf("not started: %q", h.fake.Commands())
+	}
+}
+
+func TestCreateNoStartSkipsPortCheck(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("ps", "status=running").Returns(psMysqlOn5432())
+
+	h.run("create", "postgres", "-y", "--no-start").expect(t, 0)
+	if h.fake.Called("ps", "status=running") {
+		t.Error("port check ran with --no-start")
 	}
 }
 

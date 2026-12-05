@@ -11,6 +11,10 @@ type Api struct {
 	path   string
 	cfg    *config.Config
 	runner Runner
+	// hostPortInUse probes for a non-docker listener on a host port (see
+	// CheckPortConflicts). Nil skips the probe: NewWithRunner leaves it nil
+	// so tests do not depend on what is listening on the machine.
+	hostPortInUse func(ip string, port int) bool
 }
 
 // New returns an Api that runs the docker binary found on PATH.
@@ -22,7 +26,11 @@ func New(cfg *config.Config) (*Api, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Docker CLI not found in PATH. Install Docker: https://docs.docker.com/get-docker/")
 	}
-	return &Api{path: path, cfg: cfg, runner: ExecRunner{}}, nil
+	api := &Api{path: path, cfg: cfg, runner: ExecRunner{}}
+	if dockerIsLocal() {
+		api.hostPortInUse = probeHostPort
+	}
+	return api, nil
 }
 
 // NewWithRunner returns an Api that sends every docker invocation to runner

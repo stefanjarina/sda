@@ -125,6 +125,15 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		override.Docker.EnvVars = customEnvVars
 	}
 
+	// Fail before any prompt or destructive step when a host port is taken,
+	// instead of leaving a created-but-unstartable container behind. With
+	// --no-start nothing is bound yet; docker reports any conflict on start.
+	if !noStart {
+		if err := cli.CheckPortConflicts(override.Docker.PortMappings, serviceName); err != nil {
+			return fmt.Errorf("Cannot create service '%s': %v", serviceName, err)
+		}
+	}
+
 	network := config.CONFIG.Network
 	if networkName != "" {
 		network = networkName

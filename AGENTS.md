@@ -86,6 +86,7 @@ Located in `internal/docker/`:
   * Folder name validation (must match service name)
 * `operations.go` - List, Start, Stop, Remove, Connect, GetInfo, Logs operations, all shelling out to `docker ps`/`start`/`stop`/`rm`/`volume rm`/`exec`/`logs`
 * `network.go` - Network management via `docker network inspect`/`create`
+* `ports.go` - `CheckPortConflicts()`: before `create` (unless `--no-start`), fails if a requested host port is held by a running container (named as an sda service when owned) or, when docker is local (no tcp/ssh `DOCKER_HOST`), by a host listener (bind probe). The container being recreated is ignored. `NewWithRunner` leaves the host probe off so tests don't depend on the machine
 * `transformations.go` - Helper transformations (ports, versions, etc.)
 * `shellwords.go` - `splitArgs()`, a small quote-aware tokenizer used to turn a `cliConnectCommand` string into `docker exec` argv
 * `types.go` - Type definitions (`ServiceInfo`, `LogsOptions`)
@@ -331,6 +332,7 @@ sda/
 │   │   ├── compose.go     # docker compose CLI wrapper
 │   │   ├── operations.go  # CRUD + list/logs/connect operations
 │   │   ├── network.go     # Network management
+│   │   ├── ports.go       # Host port conflict detection
 │   │   ├── transformations.go  # Helper functions
 │   │   ├── shellwords.go  # cliConnectCommand -> argv tokenizer
 │   │   └── types.go       # Type definitions
