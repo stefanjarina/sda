@@ -130,6 +130,9 @@ func OpenStore(configDir string, cat *catalog.Catalog, sdaVersion string) (*Stor
 // deleted, or the folder was created by hand) is current when its files equal
 // the catalog's and modified otherwise, so it is never overwritten silently.
 func (s *Store) State(name string) (State, error) {
+	if !isFolderName(name) {
+		return "", fmt.Errorf("%w '%s'", ErrUnknownService, name)
+	}
 	inC := s.Catalog.Has(name)
 	entry, inM := s.Manifest.Services[name]
 	onD := isDir(ServiceDir(s.Dir, name))
@@ -179,6 +182,14 @@ func (s *Store) State(name string) (State, error) {
 	default:
 		return StateConflict, nil
 	}
+}
+
+// isFolderName reports whether name can be a service: a direct, non-hidden
+// subdirectory of services/, as States lists them. It rejects "", ".", ".."
+// and anything with a path separator, so a name never resolves outside its
+// own folder (sda config path .. is not the config directory).
+func isFolderName(name string) bool {
+	return name != "" && !strings.HasPrefix(name, ".") && !strings.ContainsAny(name, `/\`)
 }
 
 // diskMatches reports whether every file in want has that hash on disk.

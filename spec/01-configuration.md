@@ -40,6 +40,9 @@ searched in that order) is a service. Other subdirectories are ignored, with a w
   `rm` (they collide with `sda forward ls|rm`).
 - Max length 48, so `<prefix>-<name>-<member>-<n>` stays readable. (Docker itself has no hard
   limit here; this is a sanity bound.)
+- A name given on the command line is a service only if it names a direct, non-hidden folder of
+  `services/` (or a catalog service): `.`, `..`, hidden names and anything with `/` or `\` are
+  `Unknown service`, so no command resolves a path outside its own service folder.
 
 ## Global `sda.yaml`
 

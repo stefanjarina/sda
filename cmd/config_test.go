@@ -27,6 +27,22 @@ func TestConfigPath(t *testing.T) {
 		t.Errorf("doc = %v", doc)
 	}
 	h.run("config", "path", "nope").expect(t, 1).errContains(t, "Unknown service 'nope'")
+	for _, name := range []string{"..", ".", "../services"} {
+		h.run("config", "path", name).expect(t, 1).errContains(t, "Unknown service '"+name+"'")
+	}
+}
+
+// A path-like name never reaches a file outside its own service folder.
+func TestConfigEditRejectsPathNames(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	h.run("config", "edit", "..", "--meta").expect(t, 1).errContains(t, "Unknown service '..'")
+	h.run("config", "edit", ".", "--env").expect(t, 1).errContains(t, "Unknown service '.'")
+	h.run("logs", "..").expect(t, 1).errContains(t, "Unknown service '..'")
+	h.run("up", "..").expect(t, 1).errContains(t, "Unknown service '..'")
+	if len(h.edited) != 0 {
+		t.Errorf("editor opened %v", h.edited)
+	}
 }
 
 func TestConfigCommandsWorkOnBrokenConfig(t *testing.T) {

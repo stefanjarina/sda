@@ -231,6 +231,14 @@ func TestStates(t *testing.T) {
 	if _, err := s.State("nope"); !errors.Is(err, ErrUnknownService) {
 		t.Errorf("unknown service: %v", err)
 	}
+
+	// Names that would resolve outside their own folder are never services.
+	writeFiles(t, dir, map[string]string{"services/.hidden/compose.yaml": "services: {}\n"})
+	for _, name := range []string{"", ".", "..", "../services", "myapp/..", `myapp\..`, ".hidden"} {
+		if st, err := s.State(name); !errors.Is(err, ErrUnknownService) {
+			t.Errorf("State(%q) = %q, %v; want unknown service", name, st, err)
+		}
+	}
 }
 
 // A newer catalog adds a file to an installed service: outdated while the
