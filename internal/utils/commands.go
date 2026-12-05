@@ -10,32 +10,30 @@ import (
 
 // OpenURL opens the specified URL in the default browser of the user.
 func OpenURL(url string) error {
-	var cmd string
-	var args []string
-
-	switch runtime.GOOS {
-	case "windows":
-		cmd = "cmd"
-		args = []string{"/c", "start", url}
-	case "darwin":
-		cmd = "open"
-	default: // "linux", "freebsd", "openbsd", "netbsd"
-		// Check if running under WSL
-		if isWSL() {
-			// Use 'cmd.exe /c start' to open the URL in the default Windows browser
-			cmd = "cmd.exe"
-			args = []string{"/c", "start", url}
-		} else {
-			// Use xdg-open on native Linux environments
-			cmd = "xdg-open"
-			args = []string{url}
-		}
-	}
-	if len(args) > 1 {
-		// args[0] is used for 'start' command argument, to prevent issues with URLs starting with a quote
-		args = append(args[:1], append([]string{""}, args[1:]...)...)
-	}
+	wsl := runtime.GOOS != "windows" && runtime.GOOS != "darwin" && isWSL()
+	cmd, args := openURLCommand(runtime.GOOS, wsl, url)
 	return exec.Command(cmd, args...).Start()
+}
+
+// openURLCommand returns the command and arguments that open url in the
+// default browser on the given OS. wsl is only consulted for non-Windows,
+// non-macOS systems.
+//
+// On Windows and WSL, `start` treats its first quoted argument as the window
+// title, so an explicit empty title is passed before the URL.
+func openURLCommand(goos string, wsl bool, url string) (string, []string) {
+	switch goos {
+	case "windows":
+		return "cmd", []string{"/c", "start", "", url}
+	case "darwin":
+		return "open", []string{url}
+	default: // "linux", "freebsd", "openbsd", "netbsd"
+		if wsl {
+			// Open the URL in the default Windows browser.
+			return "cmd.exe", []string{"/c", "start", "", url}
+		}
+		return "xdg-open", []string{url}
+	}
 }
 
 // isWSL checks if the Go program is running inside Windows Subsystem for Linux
