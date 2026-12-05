@@ -390,8 +390,16 @@ func TestBulk(t *testing.T) {
 		t.Errorf("orphan not removed: %v", h.fake.Commands())
 	}
 
-	h.run("start", "--running").expect(t, 1).errContains(t, "cannot use --running with start")
-	h.run("stop", "--stopped").expect(t, 1).errContains(t, "cannot use --stopped with stop")
+	// start --running reaches partial stacks (their stopped members start);
+	// stop --stopped covers stopped and created ones. Both are valid (spec 03).
+	h.run("start", "--running", "-y").ok(t).contains(t, "Service 'postgres' started", "Service 'stack' started")
+	if !h.fake.Called("sda-stack", "start") {
+		t.Errorf("calls = %v", h.fake.Commands())
+	}
+	res = h.run("stop", "--stopped", "-y", "--json").ok(t)
+	if items := decodeJSON[[]bulkItem](t, res.stdout); len(items) != 1 || items[0].Name != "redis" || !items[0].OK {
+		t.Errorf("stop --stopped items = %+v", items)
+	}
 	h.run("restart", "--stopped").expect(t, 1).errContains(t, "cannot use --stopped with restart")
 	if help := h.run("restart", "--help").ok(t); strings.Contains(help.stdout, "--stopped") {
 		t.Errorf("restart --help lists --stopped:\n%s", help.stdout)

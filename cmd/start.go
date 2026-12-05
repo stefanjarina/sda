@@ -26,9 +26,8 @@ config changes.`,
 func runStart(cmd *cobra.Command, args []string) error {
 	sel := readBulkFlags(cmd)
 	if sel.count() > 0 {
-		if sel.running {
-			return fmt.Errorf("cannot use --running with start; services are already running (use --stopped or --all)")
-		}
+		// --running is useful too: it includes partial stacks, whose
+		// stopped members start.
 		return runBulk(bulkSpec{sel: sel, verb: "start", done: "started", yes: yesFlag(cmd), action: func(t bulkTarget) error {
 			e, p, err := prepareService(t.name, nil)
 			if err != nil {

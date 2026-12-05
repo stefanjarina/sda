@@ -25,9 +25,6 @@ data. Port forwards of the service are removed.`,
 func runStop(cmd *cobra.Command, args []string) error {
 	sel := readBulkFlags(cmd)
 	if sel.count() > 0 {
-		if sel.stopped {
-			return fmt.Errorf("cannot use --stopped with stop; services are already stopped (use --running or --all)")
-		}
 		return runBulk(bulkSpec{sel: sel, verb: "stop", done: "stopped", yes: yesFlag(cmd), action: func(t bulkTarget) error {
 			e, p, err := prepareService(t.name, nil)
 			if err != nil {
