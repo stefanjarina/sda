@@ -102,7 +102,7 @@ sda connect ravendb --web
 | redispersistent | [Redis](https://redis.io/)                                           | [Docker HUB](https://hub.docker.com/_/redis)                    |
 | cassandra       | [Cassandra](http://cassandra.apache.org/)                            | [Docker HUB](https://hub.docker.com/_/cassandra)                |
 | ravendb         | [Ravendb](https://ravendb.net/)                                      | [Docker HUB](https://hub.docker.com/r/ravendb/ravendb)          |
-| clickhouse      | [Clickhouse](https://clickhouse.yandex/)                             | [Docker HUB](https://hub.docker.com/r/yandex/clickhouse-server) |
+| clickhouse      | [Clickhouse](https://clickhouse.com/)                                | [Docker HUB](https://hub.docker.com/r/clickhouse/clickhouse-server) |
 | dremio          | [Dremio](https://www.dremio.com/)                                    | [Docker HUB](https://hub.docker.com/r/dremio/dremio-oss)        |
 | dynamodb        | [Dynamodb](https://aws.amazon.com/dynamodb/)                         | [Docker HUB](https://hub.docker.com/r/amazon/dynamodb-local/)   |
 | elasticsearch   | [Elasticsearch](https://www.elastic.co/)                             | [Docker HUB](https://hub.docker.com/_/elasticsearch)            |
@@ -120,7 +120,7 @@ sda connect ravendb --web
 | marklogic       | [MarkLogic Server](https://www.progress.com/marklogic)               | [Docker HUB](https://hub.docker.com/r/marklogicdb/marklogic-db) |
 | surrealdb       | [SurrealDB](https://surrealdb.com/)                                  | [Docker HUB](https://hub.docker.com/r/surrealdb/surrealdb)      |
 | aerospike       | [Aerospike](https://aerospike.com/)                                  | [Docker HUB](https://hub.docker.com/_/aerospike)                |
-| portainer       | [Portainer](https://www.portainer.io/)                               | [Docker HUB](https://hub.docker.com/r/portainer/portainer)      |
+| portainer       | [Portainer](https://www.portainer.io/)                               | [Docker HUB](https://hub.docker.com/r/portainer/portainer-ce)   |
 
 ## TODO
 
