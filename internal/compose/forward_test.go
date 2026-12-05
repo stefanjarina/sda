@@ -120,9 +120,18 @@ func TestStartForwardPortConflict(t *testing.T) {
 		t.Error("forward started despite the clash")
 	}
 
-	fwd, err := e.engine.StartForward(p, st, compose.ForwardOptions{Member: "db", Port: 5432, Strategy: config.PortConflictIncrement})
+	var ready *compose.Forward
+	onReady := func(f *compose.Forward) { ready = f }
+	if _, err := e.engine.StartForward(p, st, compose.ForwardOptions{Member: "db", Port: 5432, Strategy: config.PortConflictFail, OnReady: onReady}); err == nil || ready != nil {
+		t.Errorf("OnReady called for a failed forward: %+v %v", ready, err)
+	}
+
+	fwd, err := e.engine.StartForward(p, st, compose.ForwardOptions{Member: "db", Port: 5432, Strategy: config.PortConflictIncrement, OnReady: onReady})
 	if err != nil || fwd.HostPort != 5433 {
 		t.Errorf("increment: %+v %v", fwd, err)
+	}
+	if ready == nil || ready.HostPort != 5433 {
+		t.Errorf("OnReady got %+v, want the resolved host port 5433", ready)
 	}
 }
 

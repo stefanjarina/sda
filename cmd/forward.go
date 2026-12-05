@@ -68,11 +68,11 @@ func runForward(cmd *cobra.Command, args []string) error {
 	attach, _ := cmd.Flags().GetBool("attach")
 	opts := compose.ForwardOptions{Member: member, Port: port, HostPort: hostPort, Attach: attach, Strategy: app.global.PortConflict}
 	if attach && !utils.JSONMode() {
-		h := hostPort
-		if h == 0 {
-			h = port
+		// Announced once every check passed and the host port is resolved,
+		// right before the forward blocks in the foreground.
+		opts.OnReady = func(f *compose.Forward) {
+			fmt.Printf("Forwarding 127.0.0.1:%d -> %s/%s:%d (Ctrl+C to stop)\n", f.HostPort, name, member, port)
 		}
-		fmt.Printf("Forwarding 127.0.0.1:%d -> %s/%s:%d (Ctrl+C to stop)\n", h, name, member, port)
 	}
 	fwd, err := e.StartForward(p, st, opts)
 	if err != nil {

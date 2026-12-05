@@ -36,6 +36,10 @@ type ForwardOptions struct {
 	Attach bool
 	// Strategy is the portConflict strategy for a clashing host port.
 	Strategy string
+	// OnReady, if set, is called with the forward (host port resolved) after
+	// every check passed, right before docker run: an attached forward only
+	// returns once it is stopped, so this is where callers announce it.
+	OnReady func(*Forward)
 }
 
 // Forward is one running port forward.
@@ -114,6 +118,9 @@ func (e *Engine) StartForward(p *Project, stack *Stack, opts ForwardOptions) (*F
 	)
 
 	fwd := &Forward{Service: p.Service.Name, Member: opts.Member, Port: opts.Port, HostPort: hostPort, Container: name}
+	if opts.OnReady != nil {
+		opts.OnReady(fwd)
+	}
 	if opts.Attach {
 		return fwd, e.runInteractive(nil, args...)
 	}

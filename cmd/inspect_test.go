@@ -415,9 +415,20 @@ func TestForward(t *testing.T) {
 
 	h.fake.On("ps", "status=running").Returns(container("other", "x", "running", "0.0.0.0:5432->5432/tcp"))
 	h.run("forward", "stack", "db", "5432").expect(t, 1).errContains(t, "port 127.0.0.1:5432 is used by sda service other", "Use 5432:5433")
+	// Attached: a forward that fails its checks announces nothing.
+	if res := h.run("forward", "stack", "db", "5432", "-a").expect(t, 1); res.stdout != "" {
+		t.Errorf("failed attached forward printed %q", res.stdout)
+	}
 
-	h.run("forward", "stack", "db", "5432:6000", "-a").ok(t)
+	h.run("forward", "stack", "db", "5432:6000", "-a").ok(t).contains(t, "Forwarding 127.0.0.1:6000 -> stack/db:5432 (Ctrl+C to stop)\n")
 	if !h.fake.Called("run", "--rm", "127.0.0.1:6000:5432") || h.fake.Called("run", "-d", "127.0.0.1:6000:5432") {
+		t.Errorf("calls = %v", h.fake.Commands())
+	}
+
+	// Attached with portConflict: increment: the announced port is the bound one.
+	writeFile(t, h.cfgPath, strings.Replace(testGlobal, "portConflict: fail", "portConflict: increment", 1))
+	h.run("forward", "stack", "db", "5432", "-a").ok(t).contains(t, "Forwarding 127.0.0.1:5433 -> stack/db:5432 (Ctrl+C to stop)\n")
+	if !h.fake.Called("run", "--rm", "127.0.0.1:5433:5432") {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 }
