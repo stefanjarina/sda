@@ -1,5 +1,13 @@
 # sda (Simple Docker Apps)
 
+> [!WARNING]
+> **A personal project, still unstable.** sda is a tool I wrote for my own use. Commands, config
+> layout and the catalog can change between releases without a migration path.
+>
+> **Local development only, never production.** By design, sda does not deal with the security of
+> the containers it runs: services use well-known default passwords, publish their ports on all
+> interfaces, and get no TLS, secrets management or hardening.
+
 A CLI that spins up local development servers in Docker with one short command: databases,
 caches, queues, search engines and whole stacks such as Supabase.
 
@@ -13,8 +21,6 @@ Every service is a plain **Docker Compose** project. sda ships a catalog of read
 folders (a `compose.yaml` plus a little metadata) and gives them consistent commands: ports,
 passwords, connection strings, shell access, logs and upgrades work the same way for a
 one-container cache and for a ten-container platform.
-
-It is meant for development only: no TLS, no secrets management, default passwords.
 
 ## Requirements
 
