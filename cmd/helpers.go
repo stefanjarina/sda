@@ -92,6 +92,9 @@ func rejectNoOpBulk(verb string, running, stopped bool) error {
 	if verb == "start" && running {
 		return fmt.Errorf("cannot use --running with start; services are already running (use --stopped or --all)")
 	}
+	if verb == "restart" && stopped {
+		return fmt.Errorf("cannot use --stopped with restart; use 'sda start --stopped' instead (or --running / --all)")
+	}
 	if verb == "stop" && stopped {
 		return fmt.Errorf("cannot use --stopped with stop; services are already stopped (use --running or --all)")
 	}

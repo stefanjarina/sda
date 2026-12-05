@@ -76,6 +76,10 @@ sda start mssql
 # Stop a service
 sda stop mssql
 
+# Restart a service (or all running ones)
+sda restart mssql
+sda restart --running
+
 # Remove a service
 sda remove mssql
 # Remove a service and all volumes
@@ -104,6 +108,10 @@ sda connect mssql -p mypassword
 # Open in browser (if supported)
 sda connect ravendb --web
 
+# Run a one-off command inside a running service (exits with its exit code)
+sda exec postgres -- psql -U postgres -c '\l'
+# Pipe input in (a TTY is only allocated when attached to a terminal)
+sda exec postgres -- psql -U postgres < dump.sql
 # Print the connection string (DSN / URL) of a created service
 sda url postgres
 # ...e.g. straight into an env var

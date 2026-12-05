@@ -255,6 +255,12 @@ func (d *Api) GetInfo(name string) (ServiceInfo, error) {
 	return info, nil
 }
 
+// Find looks up the service's container; found is false when it does not
+// exist.
+func (d *Api) Find(name string) (info ServiceInfo, found bool, err error) {
+	return d.findContainer(name)
+}
+
 func (d *Api) Exists(name string) (bool, error) {
 	_, found, err := d.findContainer(name)
 	return found, err
@@ -268,6 +274,22 @@ func (d *Api) Start(name string) error {
 func (d *Api) Stop(name string) error {
 	_, err := d.capture("stop", d.containerName(name))
 	return err
+}
+
+func (d *Api) Restart(name string) error {
+	_, err := d.capture("restart", d.containerName(name))
+	return err
+}
+
+// Exec runs command inside the service's container with stdin attached
+// (`docker exec -i`), adding a pseudo-TTY (-t) when tty is true.
+func (d *Api) Exec(name string, command []string, tty bool) error {
+	flags := "-i"
+	if tty {
+		flags = "-it"
+	}
+	args := append([]string{"exec", flags, d.containerName(name)}, command...)
+	return d.runInteractive(args...)
 }
 
 func (d *Api) Remove(name string, removeVolumes bool) error {

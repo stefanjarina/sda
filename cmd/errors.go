@@ -21,6 +21,13 @@ var errCancelled = errors.New("cancelled")
 // Execute only needs to set the exit code.
 var errReported = errors.New("failure already reported")
 
+// exitCodeError makes sda exit with code without printing anything, for
+// commands that pass through the exit status of a process whose output the
+// user already saw (sda exec).
+type exitCodeError struct{ code int }
+
+func (e exitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.code) }
+
 // newDockerClient builds the docker client used by commands. Tests replace it
 // with one backed by a dockertest.FakeRunner.
 var newDockerClient = func() (*docker.Api, error) {
@@ -58,6 +65,10 @@ func handleError(cmd *cobra.Command, err error, started bool) int {
 		return 0
 	case errors.Is(err, errReported):
 		return 1
+	}
+	var exitErr exitCodeError
+	if errors.As(err, &exitErr) {
+		return exitErr.code
 	}
 
 	utils.Error(err.Error())
