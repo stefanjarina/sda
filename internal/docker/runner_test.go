@@ -338,6 +338,7 @@ func TestComposeLifecycleArgv(t *testing.T) {
 		want string
 	}{
 		{func() error { return api.ComposeUp(svc, docker.ComposeUpOptions{Build: true}) }, "up --detach --remove-orphans --build"},
+		{func() error { return api.ComposePull(svc) }, "pull --ignore-buildable"},
 		{func() error { return api.ComposeStart(svc) }, "start"},
 		{func() error { return api.ComposeStop(svc) }, "stop"},
 		{func() error { return api.ComposeDown(svc, true) }, "down --remove-orphans --volumes"},

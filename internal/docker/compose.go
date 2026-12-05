@@ -111,6 +111,17 @@ func composeUpArgs(opts ComposeUpOptions) []string {
 	return args
 }
 
+// ComposePull pulls the latest images of a compose project. Services that
+// are built locally (have a build section) are skipped rather than failing.
+func (d *Api) ComposePull(service config.Service) error {
+	args, err := d.composeArgs(service)
+	if err != nil {
+		return err
+	}
+
+	return d.run(append(args, "pull", "--ignore-buildable")...)
+}
+
 // ComposeStart starts a compose project (similar to docker compose start)
 func (d *Api) ComposeStart(service config.Service) error {
 	args, err := d.composeArgs(service)
