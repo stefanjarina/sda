@@ -163,17 +163,30 @@ func TestMetaResolve(t *testing.T) {
 		{"no members", Meta{}, nil, []string{"defines no services"}},
 		{"multi member without primary", Meta{}, []string{"a", "b"}, []string{"set primary"}},
 		{"unknown primary", Meta{Primary: "x"}, []string{"a"}, []string{"primary: 'x'"}},
-		{"unknown entry", Meta{Entry: []string{"x"}}, []string{"a"}, []string{"entry[1]: 'x'"}},
+		{"unknown entry", Meta{Entry: []string{"x"}}, []string{"a"}, []string{"entry[0]: 'x'"}},
 		{"unknown connect member", Meta{Connect: []Connect{{Member: "x", CLI: "c"}}}, []string{"a"}, []string{"connect[0].member"}},
 		{"unknown endpoint member", Meta{Endpoints: []Endpoint{{Member: "x", URL: "u"}}}, []string{"a"}, []string{"endpoints[0].member"}},
 		{"two connect items for one member", Meta{Connect: []Connect{{CLI: "a"}, {Member: "a", Web: "w"}}}, []string{"a"}, []string{"more than one connect"}},
-		{"collects every error", Meta{Primary: "x", Entry: []string{"y"}}, []string{"a"}, []string{"primary", "entry[1]"}},
+		{"collects every error", Meta{Primary: "x", Entry: []string{"y"}}, []string{"a"}, []string{"primary", "entry[0]: 'y'"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertErrContains(t, tt.meta.Resolve(tt.members), tt.want)
 		})
 	}
+
+	// An unknown primary is reported once: not again as an entry item or as
+	// the defaulted member of connect / endpoints items.
+	t.Run("unknown primary reported once", func(t *testing.T) {
+		m := Meta{Primary: "x", Entry: []string{"a"}, Connect: []Connect{{CLI: "c"}}, Endpoints: []Endpoint{{Name: "e", URL: "u"}}}
+		err := m.Resolve([]string{"a"})
+		if err == nil || strings.Count(err.Error(), "'x'") != 1 || strings.Contains(err.Error(), "entry[") {
+			t.Errorf("err = %v", err)
+		}
+		if !slices.Equal(m.Entry, []string{"a"}) {
+			t.Errorf("Entry = %v, an unknown primary must not be added", m.Entry)
+		}
+	})
 }
 
 // The embedded fixtures must stay valid: later phases build on them.

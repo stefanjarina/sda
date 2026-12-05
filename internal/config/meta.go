@@ -130,21 +130,31 @@ func (m *Meta) Resolve(members []string) error {
 		}
 	}
 	check("primary", m.Primary)
-
-	if !slices.Contains(m.Entry, m.Primary) {
-		m.Entry = append([]string{m.Primary}, m.Entry...)
+	// An unknown primary is reported once, above: it is not added to entry
+	// and not checked again where it is only the default member.
+	primaryOK := slices.Contains(members, m.Primary)
+	checkDefaulted := func(field, member string, defaulted bool) {
+		if !defaulted || primaryOK {
+			check(field, member)
+		}
 	}
+
+	// entry items keep the indices of the user's file.
 	for i, e := range m.Entry {
 		check(fmt.Sprintf("entry[%d]", i), e)
+	}
+	if primaryOK && !slices.Contains(m.Entry, m.Primary) {
+		m.Entry = append([]string{m.Primary}, m.Entry...)
 	}
 
 	connected := map[string]bool{}
 	for i := range m.Connect {
 		c := &m.Connect[i]
-		if c.Member == "" {
+		defaulted := c.Member == ""
+		if defaulted {
 			c.Member = m.Primary
 		}
-		check(fmt.Sprintf("connect[%d].member", i), c.Member)
+		checkDefaulted(fmt.Sprintf("connect[%d].member", i), c.Member, defaulted)
 		if connected[c.Member] {
 			errs = append(errs, fmt.Errorf("connect[%d]: member '%s' has more than one connect item", i, c.Member))
 		}
@@ -152,10 +162,11 @@ func (m *Meta) Resolve(members []string) error {
 	}
 	for i := range m.Endpoints {
 		e := &m.Endpoints[i]
-		if e.Member == "" {
+		defaulted := e.Member == ""
+		if defaulted {
 			e.Member = m.Primary
 		}
-		check(fmt.Sprintf("endpoints[%d].member", i), e.Member)
+		checkDefaulted(fmt.Sprintf("endpoints[%d].member", i), e.Member, defaulted)
 	}
 	return errors.Join(errs...)
 }
