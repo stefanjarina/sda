@@ -3,9 +3,11 @@
 package compose_test
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stefanjarina/sda/internal/catalog"
@@ -104,5 +106,73 @@ func TestIntegrationRedis(t *testing.T) {
 	}
 	if st, err := e.StackOf("redis"); err != nil || st.State != compose.StateNotCreated {
 		t.Errorf("after down: %+v %v", st, err)
+	}
+}
+
+// TestIntegrationCatalogConfig runs the real `docker compose config` for
+// every shipped service, with sda's generated override and environment: the
+// merged file is valid, every published port is remappable through a
+// variable, and every endpoint renders against the resolved model. It
+// starts nothing and pulls nothing.
+func TestIntegrationCatalogConfig(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker not installed")
+	}
+	dir := t.TempDir()
+	if _, err := config.Initialize(filepath.Join(dir, config.GlobalFileName), catalog.Embedded(), "it"); err != nil {
+		t.Fatal(err)
+	}
+	g := config.DefaultGlobal()
+	g.Dir = dir
+	e, err := compose.New(&g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.CacheDir = filepath.Join(dir, ".cache")
+	e.Environ = func() []string { // the shell's SDA_* must not change the defaults
+		var env []string
+		for _, kv := range os.Environ() {
+			if !strings.HasPrefix(kv, "SDA_") {
+				env = append(env, kv)
+			}
+		}
+		return env
+	}
+
+	names, err := catalog.Embedded().List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			svc, ok := config.LoadService(dir, name)
+			if !ok {
+				t.Fatal("not materialized")
+			}
+			p, err := e.Prepare(svc, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.ValidateConfig(p); err != nil {
+				t.Fatal(err)
+			}
+			resolved, err := e.ResolvedModel(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := e.RawModel(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ports := compose.PublishedPorts(resolved, raw)
+			for _, pp := range ports {
+				if !pp.Remappable() {
+					t.Errorf("port %d of %s is not remappable", pp.Container, pp.Member)
+				}
+			}
+			if _, err := compose.RenderEndpoints(p, compose.BindingsFromPorts(ports), ""); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
