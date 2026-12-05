@@ -191,6 +191,33 @@ func psRedis(state, status string) string {
 
 // --- create ---------------------------------------------------------------
 
+func TestCreateWithoutServiceListsAvailable(t *testing.T) {
+	h := newHarness(t)
+	res := h.run("create")
+	res.expect(t, 0)
+	for _, want := range []string{"Available services:", "postgres", "redis", "dagu", "sda create <service>"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("stdout missing %q:\n%s", want, res.stdout)
+		}
+	}
+	if calls := h.fake.Calls(); len(calls) != 0 {
+		t.Errorf("bare create must not invoke docker, got %v", calls)
+	}
+
+	res = h.run("create", "--json")
+	res.expect(t, 0)
+	services := decodeJSON[[]docker.ServiceInfo](t, res.stdout)
+	var names []string
+	for _, s := range services {
+		names = append(names, s.Name)
+	}
+	if want := []string{"postgres", "redis", "dagu"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("JSON names = %v, want %v", names, want)
+	}
+
+	h.run("create", "postgres", "redis").expect(t, 1)
+}
+
 func TestCreateDockerService(t *testing.T) {
 	h := newHarness(t)
 	res := h.run("create", "postgres", "-y")

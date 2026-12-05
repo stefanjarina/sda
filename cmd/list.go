@@ -117,19 +117,12 @@ func runList(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	var rows [][]tableCell
 	if available {
-		rows = append(rows, []tableCell{{Text: "NAME"}, {Text: "VERSION"}, {Text: "IMAGE"}})
-	} else {
-		rows = append(rows, []tableCell{{Text: "NAME"}, {Text: "STATUS"}, {Text: "VERSION"}, {Text: "CONTAINER"}, {Text: "PORTS"}})
+		return renderAvailable(services)
 	}
 
+	rows := [][]tableCell{{{Text: "NAME"}, {Text: "STATUS"}, {Text: "VERSION"}, {Text: "CONTAINER"}, {Text: "PORTS"}}}
 	for _, s := range services {
-		if available {
-			rows = append(rows, []tableCell{{Text: s.Name}, {Text: s.Version}, {Text: s.Image}})
-			continue
-		}
-
 		statusText := cleanStatus(s.Status)
 		statusCell := tableCell{Text: s.StatusIcon + " " + statusText}
 		if !noColor {
@@ -150,6 +143,18 @@ func runList(cmd *cobra.Command, args []string) error {
 		})
 	}
 
+	if err := renderTable(os.Stdout, rows); err != nil {
+		return fmt.Errorf("Failed to write output: %v", err)
+	}
+	return nil
+}
+
+// renderAvailable prints the configured services as a NAME/VERSION/IMAGE table.
+func renderAvailable(services []docker.ServiceInfo) error {
+	rows := [][]tableCell{{{Text: "NAME"}, {Text: "VERSION"}, {Text: "IMAGE"}}}
+	for _, s := range services {
+		rows = append(rows, []tableCell{{Text: s.Name}, {Text: s.Version}, {Text: s.Image}})
+	}
 	if err := renderTable(os.Stdout, rows); err != nil {
 		return fmt.Errorf("Failed to write output: %v", err)
 	}

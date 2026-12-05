@@ -227,7 +227,7 @@ services:
 **create** - Create and start service
 
 ```bash
-sda create [service] [flags]
+sda create [service] [flags]   # no service: lists available services (same JSON as list -a)
   --build           # Build images before starting (compose only)
   --recreate        # Recreate if exists
   --volumes         # Remove volumes when recreating
