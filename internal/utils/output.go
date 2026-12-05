@@ -20,24 +20,6 @@ func Result(msg string) {
 	fmt.Println(msg)
 }
 
-// ResultWithConnection is Result plus the service's connection string: on its
-// own line in text mode, a "connectionString" key in JSON mode. An empty
-// connection string is left out.
-func ResultWithConnection(msg, connectionString string) {
-	if JSONMode() {
-		doc := map[string]any{"ok": true, "message": msg}
-		if connectionString != "" {
-			doc["connectionString"] = connectionString
-		}
-		outputJSON(doc)
-		return
-	}
-	fmt.Println(msg)
-	if connectionString != "" {
-		fmt.Printf("Connection string: %s\n", connectionString)
-	}
-}
-
 func Progress(format string, args ...any) {
 	if JSONMode() {
 		return

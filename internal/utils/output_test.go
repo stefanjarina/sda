@@ -152,3 +152,24 @@ func TestRequireYesInJSONMode(t *testing.T) {
 		t.Fatalf("wrong message: %v", err)
 	}
 }
+
+func TestErrorTextGoesToStderr(t *testing.T) {
+	viper.Reset()
+	viper.Set("json", false)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	stdout := captureStdout(t, func() { Error("boom") })
+	os.Stderr = old
+	_ = w.Close()
+	var buf bytes.Buffer
+	if _, err := io.Copy(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	if stdout != "" || buf.String() != "boom\n" {
+		t.Fatalf("stdout %q, stderr %q", stdout, buf.String())
+	}
+}
