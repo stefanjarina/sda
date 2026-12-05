@@ -436,6 +436,27 @@ func TestBackup(t *testing.T) {
 	}
 }
 
+// A backup folder that cannot be checked is an error, not an endless search
+// for a free name (backups/ being a file gives ENOTDIR on Unix).
+func TestBackupFailsWhenFolderCannotBeChecked(t *testing.T) {
+	dir := installV1(t)
+	writeFiles(t, dir, map[string]string{BackupsDirName: "not a folder\n"})
+	s := openStore(t, dir, catalogV1())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Backup([]string{"db"}, time.Date(2026, 12, 5, 14, 22, 33, 0, time.UTC))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Backup succeeded although backups/ is a file")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Backup did not return")
+	}
+}
+
 // Folders discovery ignores (no compose file, invalid name) are not custom
 // services in States. A catalog service missing its compose file still
 // counts: that is a modification. State keeps answering for single names,

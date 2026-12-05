@@ -435,8 +435,14 @@ func (s *Store) Backup(names []string, now time.Time) (string, error) {
 	base := filepath.Join(s.Dir, BackupsDirName, now.Format(BackupTimeFormat))
 	root := base
 	for i := 2; ; i++ {
-		if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Stat(root)
+		if errors.Is(err, os.ErrNotExist) {
 			break
+		}
+		if err != nil {
+			// Not "exists" either (permissions, backups/ is a file, ...):
+			// trying the next suffix would fail the same way forever.
+			return "", fmt.Errorf("backup folder %s: %w", root, err)
 		}
 		root = fmt.Sprintf("%s-%d", base, i)
 	}
