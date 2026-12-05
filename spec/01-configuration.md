@@ -59,6 +59,7 @@ portConflict: fail                  # fail | increment | random
 | `portConflict` | enum | `fail` | See [02 › Ports](02-compose-engine.md#ports). |
 
 - Unknown keys: error in `config validate`, warning (stderr, text mode only) on normal commands.
+  Keys are case-sensitive: `portconflict` is an unknown key, not `portConflict`.
 - A missing key takes its default. A missing file is created from the embedded default on first
   run (see below).
 - Decoded with `go.yaml.in/yaml/v3` + `mapstructure` (no viper, no env overrides), which reports

@@ -25,6 +25,9 @@ func decodeYAML(data []byte, out any) ([]string, error) {
 		Result:           out,
 		Metadata:         &md,
 		WeaklyTypedInput: true,
+		// Keys match exactly (mapstructure's default ignores case), so a
+		// wrong-case key is reported as unknown instead of silently applied.
+		MatchName: func(mapKey, fieldName string) bool { return mapKey == fieldName },
 	})
 	if err != nil {
 		return nil, err

@@ -49,6 +49,33 @@ services:
 	}
 }
 
+// Keys match exactly: a wrong-case key is unknown, not a silent alias.
+func TestParseGlobalKeysAreCaseSensitive(t *testing.T) {
+	g, unknown, err := ParseGlobal([]byte("portconflict: random\nPrefix: dev\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g != DefaultGlobal() {
+		t.Errorf("wrong-case keys were applied: %+v", g)
+	}
+	if !slices.Equal(unknown, []string{"Prefix", "portconflict"}) {
+		t.Errorf("unknown = %v", unknown)
+	}
+}
+
+func TestParseMetaKeysAreCaseSensitive(t *testing.T) {
+	m, unknown, err := ParseMeta([]byte("Name: X\nconnect:\n  - CLI: sh\n"), "svc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Name == "X" || (len(m.Connect) > 0 && m.Connect[0].CLI != "") {
+		t.Errorf("wrong-case keys were applied: %+v", m)
+	}
+	if !slices.Equal(unknown, []string{"Name", "connect[0].CLI"}) {
+		t.Errorf("unknown = %v", unknown)
+	}
+}
+
 func TestParseGlobalInvalidYAML(t *testing.T) {
 	if _, _, err := ParseGlobal([]byte("prefix: [unclosed")); err == nil {
 		t.Error("expected an error")
