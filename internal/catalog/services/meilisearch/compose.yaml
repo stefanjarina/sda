@@ -1,0 +1,17 @@
+# Meilisearch: Search engine.
+# No master key: in MEILI_ENV=development (the default) it is optional.
+services:
+  meilisearch:
+    image: getmeili/meilisearch:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_7700:-7700}:7700"
+    volumes:
+      - data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:7700/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

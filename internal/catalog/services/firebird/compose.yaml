@@ -1,0 +1,19 @@
+# Firebird: Relational database.
+services:
+  firebird:
+    image: firebirdsql/firebird:${SDA_VERSION:-latest}
+    environment:
+      FIREBIRD_ROOT_PASSWORD: ${SDA_PASSWORD:-Start123++}
+      FIREBIRD_DATABASE: sda.fdb
+    ports:
+      - "${SDA_PORT_3050:-3050}:3050"
+    volumes:
+      - data:/var/lib/firebird/data
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'select 1 from rdb$$database;' | isql -q -b -user SYSDBA -password \"$$FIREBIRD_ROOT_PASSWORD\" localhost:/var/lib/firebird/data/sda.fdb > /dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

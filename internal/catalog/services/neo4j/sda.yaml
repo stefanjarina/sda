@@ -1,0 +1,8 @@
+name: Neo4j
+description: Graph database
+category: graph
+connect:
+  - cli: cypher-shell -u neo4j -p '{{.PASSWORD}}'
+    web: 'http://{{.HOST}}:{{port 7474}}'
+endpoints:
+  - url: 'neo4j://{{.HOST}}:{{port 7687}}'

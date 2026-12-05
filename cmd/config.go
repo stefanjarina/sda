@@ -1,41 +1,36 @@
 package cmd
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
-	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+
+	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/config"
-	"github.com/stefanjarina/sda/internal/docker"
 	"github.com/stefanjarina/sda/internal/utils"
 )
-
-// configUserSupplied records whether the config subcommand runs against a
-// --config path (which is never created implicitly) or the default one.
-var configUserSupplied bool
 
 func newConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Inspect, edit and validate the sda config file",
-		Long: `Inspect, edit and validate the sda config file (sda.yaml).
+		Short: "Inspect, edit, validate and upgrade the configuration",
+		Long: `Inspect, edit, validate and upgrade the configuration: the global sda.yaml and
+the service folders in services/.
 
-Unlike other commands, these do not load the config first, so they still
-work when sda.yaml is broken.`,
+Unlike other commands, these do not load the configuration first, so they
+still work when it is broken.`,
 		// Replaces the root hook: only resolve the path, do not parse or
-		// validate the file.
+		// validate anything.
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			commandStarted = true
-			var err error
-			configUserSupplied, err = resolveConfigFile()
-			return err
+			return resolveConfigFile()
 		},
 	}
 	cmd.AddCommand(
@@ -48,32 +43,83 @@ work when sda.yaml is broken.`,
 	return cmd
 }
 
+// openStore opens the catalog store of the config directory.
+func openStore() (*config.Store, error) {
+	return config.OpenStore(configDir(), shippedCatalog(), GitTag)
+}
+
+// catalogServiceState returns the state of name, with "Unknown service"
+// (and close matches) when it is neither on disk nor in the catalog.
+func catalogServiceState(store *config.Store, name string) (config.State, error) {
+	st, err := store.State(name)
+	if errors.Is(err, config.ErrUnknownService) {
+		return "", unknownCatalogError(store, name)
+	}
+	return st, err
+}
+
+func unknownCatalogError(store *config.Store, name string) error {
+	var candidates []string
+	if states, err := store.States(); err == nil {
+		for n := range states {
+			candidates = append(candidates, n)
+		}
+	}
+	slices.Sort(candidates)
+	matches := closeMatches(name, candidates, 3)
+	if len(matches) == 0 {
+		return fmt.Errorf("Unknown service '%s'", name)
+	}
+	return fmt.Errorf("Unknown service '%s' (did you mean %s?)", name, strings.Join(matches, ", "))
+}
+
 func newConfigPathCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "path",
-		Short: "Print the path of the active config file",
-		Args:  cobra.NoArgs,
+		Use:   "path [service]",
+		Short: "Print the path of the global sda.yaml or of a service folder",
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := cfgFile
+			if len(args) == 1 {
+				store, err := openStore()
+				if err != nil {
+					return err
+				}
+				if _, err := catalogServiceState(store, args[0]); err != nil {
+					return err
+				}
+				path = config.ServiceDir(configDir(), args[0])
+			}
 			if utils.JSONMode() {
-				_, err := os.Stat(cfgFile)
-				utils.JSON(map[string]any{"path": cfgFile, "exists": err == nil})
+				_, err := os.Stat(path)
+				utils.JSON(map[string]any{"path": path, "exists": err == nil})
 				return nil
 			}
-			fmt.Println(cfgFile)
+			fmt.Println(path)
 			return nil
 		},
 	}
 }
 
 func newConfigEditCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "edit",
-		Short: "Open the config file in $VISUAL / $EDITOR",
-		Long: `Open the config file in $VISUAL, $EDITOR, or a platform default
-(notepad on Windows, vi elsewhere), then validate it.`,
-		Args: cobra.NoArgs,
+	cmd := &cobra.Command{
+		Use:   "edit [service]",
+		Short: "Open the global sda.yaml or a service's files in $VISUAL / $EDITOR",
+		Long: `Open a config file in $VISUAL, $EDITOR, or a platform default (notepad on
+Windows, vi elsewhere), then validate what was edited.
+
+  sda config edit                    the global sda.yaml
+  sda config edit <service>          services/<service>/compose.yaml
+  sda config edit <service> --meta   services/<service>/sda.yaml
+  sda config edit <service> --env    services/<service>/override.env
+
+A catalog service that is not installed is installed first.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: runConfigEdit,
 	}
+	cmd.Flags().Bool("meta", false, "Edit the service's sda.yaml (metadata), created if absent")
+	cmd.Flags().Bool("env", false, "Edit the service's override.env (saved variables), created if absent")
+	return cmd
 }
 
 // runEditor runs the editor attached to the terminal. Tests replace it.
@@ -87,7 +133,7 @@ var runEditor = func(argv []string) error {
 // carry arguments, e.g. "code --wait"), then a platform default.
 func editorCommand() []string {
 	for _, env := range []string{"VISUAL", "EDITOR"} {
-		if argv := docker.SplitArgs(strings.TrimSpace(os.Getenv(env))); len(argv) > 0 {
+		if argv := compose.SplitArgs(strings.TrimSpace(os.Getenv(env))); len(argv) > 0 {
 			return argv
 		}
 	}
@@ -97,81 +143,93 @@ func editorCommand() []string {
 	return []string{"vi"}
 }
 
+// metaSkeleton is written by config edit --meta when sda.yaml is absent.
+func metaSkeleton(name string) string {
+	return fmt.Sprintf(`# sda metadata of %[1]s. Every key is optional.
+# name: %[1]s                  # display name
+# description: One line shown by sda ls -a and sda show
+# category: tools
+# primary: <member>            # required when compose.yaml has several services
+# entry: [<member>]            # members joined to the shared network (default: primary)
+# connect:
+#   - member: <member>         # default: primary
+#     cli: sh                  # run by sda connect inside the container
+#     web: 'http://{{.HOST}}:{{port 8080}}'
+# endpoints:
+#   - name: default
+#     url: 'http://{{.HOST}}:{{port 8080}}'
+`, name)
+}
+
 func runConfigEdit(cmd *cobra.Command, args []string) error {
-	if err := ensureConfigFile(); err != nil {
+	meta, _ := cmd.Flags().GetBool("meta")
+	env, _ := cmd.Flags().GetBool("env")
+	if meta && env {
+		return fmt.Errorf("only one of --meta or --env can be specified")
+	}
+	if len(args) == 0 && (meta || env) {
+		return fmt.Errorf("--meta and --env need a service (sda config edit <service> --meta)")
+	}
+	if err := initializeConfig(); err != nil {
 		return err
 	}
-	argv := append(editorCommand(), cfgFile)
+
+	if len(args) == 0 {
+		argv := append(editorCommand(), cfgFile)
+		if err := runEditor(argv); err != nil {
+			return fmt.Errorf("Editor %q failed: %v", argv[0], err)
+		}
+		return reportValidation(validateScope("", true))
+	}
+
+	name := args[0]
+	store, err := openStore()
+	if err != nil {
+		return err
+	}
+	st, err := catalogServiceState(store, name)
+	if err != nil {
+		return err
+	}
+	if st == config.StateNew || st == config.StateRemoved {
+		if _, err := store.Install(name); err != nil {
+			return fmt.Errorf("Failed to install '%s' from the catalog: %v", name, err)
+		}
+		if !utils.JSONMode() {
+			fmt.Printf("Installed '%s' from the catalog\n", name)
+		}
+	}
+	dir := config.ServiceDir(configDir(), name)
+	var file string
+	switch {
+	case meta:
+		file = filepath.Join(dir, config.MetaFileName)
+		if err := createIfMissing(file, metaSkeleton(name)); err != nil {
+			return err
+		}
+	case env:
+		file = filepath.Join(dir, config.OverrideEnvName)
+		if err := createIfMissing(file, config.EnvFileHeader+"\n"); err != nil {
+			return err
+		}
+	default:
+		if file = config.FindComposeFile(dir); file == "" {
+			return fmt.Errorf("Service folder %s has no compose file (%s)", dir, strings.Join(config.ComposeFileNames, ", "))
+		}
+	}
+	argv := append(editorCommand(), file)
 	if err := runEditor(argv); err != nil {
 		return fmt.Errorf("Editor %q failed: %v", argv[0], err)
 	}
-	return reportValidation(validateConfigFile(cfgFile))
+	return reportValidation(validateScope(name, false))
 }
 
-// ensureConfigFile writes the default config when the default config path
-// does not exist yet, like every other command does. A missing --config file
-// is an error.
-func ensureConfigFile() error {
-	_, err := os.Stat(cfgFile)
-	if err == nil {
+func createIfMissing(path, content string) error {
+	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("Failed to read config %s: %v", cfgFile, err)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
 	}
-	if configUserSupplied {
-		return fmt.Errorf("Config file not found: %s", cfgFile)
-	}
-	if err := os.WriteFile(cfgFile, defaultCfgFile, 0600); err != nil {
-		return fmt.Errorf("Error writing config file: %v", err)
-	}
-	return nil
-}
-
-// parseConfig decodes YAML the way initConfig does, using a private viper
-// instance (no env overrides, no global state). The second result lists keys
-// the config structs do not know, which usually are typos.
-func parseConfig(data []byte) (config.Config, []string, error) {
-	v := viper.New()
-	v.SetConfigType("yaml")
-	if err := v.ReadConfig(bytes.NewReader(data)); err != nil {
-		return config.Config{}, nil, err
-	}
-	var cfg config.Config
-	if err := v.Unmarshal(&cfg); err != nil {
-		return config.Config{}, nil, err
-	}
-
-	var unknown []string
-	var strict config.Config
-	if err := v.Unmarshal(&strict, func(dc *mapstructure.DecoderConfig) { dc.ErrorUnused = true }); err != nil {
-		for _, line := range strings.Split(err.Error(), "\n") {
-			if line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*")); strings.Contains(line, "invalid keys") {
-				unknown = append(unknown, line)
-			}
-		}
-	}
-	return cfg, unknown, nil
-}
-
-// defaultConfig returns the config embedded in this sda binary.
-func defaultConfig() (config.Config, error) {
-	cfg, _, err := parseConfig(defaultCfgFile)
-	if err != nil {
-		return config.Config{}, fmt.Errorf("embedded default config is invalid: %v", err)
-	}
-	return cfg, nil
-}
-
-// readUserConfig reads and parses the active config file.
-func readUserConfig() ([]byte, config.Config, error) {
-	data, err := os.ReadFile(cfgFile)
-	if err != nil {
-		return nil, config.Config{}, fmt.Errorf("Failed to read config %s: %v", cfgFile, err)
-	}
-	cfg, _, err := parseConfig(data)
-	if err != nil {
-		return nil, config.Config{}, fmt.Errorf("Failed to parse config %s: %v (run 'sda config validate')", cfgFile, err)
-	}
-	return data, cfg, nil
+	return os.WriteFile(path, []byte(content), 0644)
 }

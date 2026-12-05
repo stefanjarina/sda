@@ -1,0 +1,5 @@
+name: Dynamodb
+description: Amazon DynamoDB local
+category: document
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8000}}'

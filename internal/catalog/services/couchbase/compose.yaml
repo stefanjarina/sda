@@ -1,0 +1,35 @@
+# Couchbase: Document database with SQL++ queries.
+# The cluster has to be set up once in the web UI (sda connect couchbase --web) before cbq
+# works; the Administrator password is chosen there.
+services:
+  couchbase:
+    image: couchbase:${SDA_VERSION:-community}
+    ports:
+      - "${SDA_PORT_8091:-8091}:8091"
+      - "${SDA_PORT_8092:-8092}:8092"
+      - "${SDA_PORT_8093:-8093}:8093"
+      - "${SDA_PORT_8094:-8094}:8094"
+      - "${SDA_PORT_8095:-8095}:8095"
+      - "${SDA_PORT_8096:-8096}:8096"
+      - "${SDA_PORT_8097:-8097}:8097"
+      - "${SDA_PORT_9123:-9123}:9123"
+      - "${SDA_PORT_11207:-11207}:11207"
+      - "${SDA_PORT_11210:-11210}:11210"
+      - "${SDA_PORT_11280:-11280}:11280"
+      - "${SDA_PORT_18091:-18091}:18091"
+      - "${SDA_PORT_18092:-18092}:18092"
+      - "${SDA_PORT_18093:-18093}:18093"
+      - "${SDA_PORT_18094:-18094}:18094"
+      - "${SDA_PORT_18095:-18095}:18095"
+      - "${SDA_PORT_18096:-18096}:18096"
+      - "${SDA_PORT_18097:-18097}:18097"
+    volumes:
+      - data:/opt/couchbase/var
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8091/ui/index.html"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

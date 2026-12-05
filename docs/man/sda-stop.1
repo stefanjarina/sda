@@ -1,0 +1,48 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-stop - Stop a running service
+
+
+.SH SYNOPSIS
+\fBsda stop [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Stop the containers of a service (docker compose stop), keeping them and their
+data. Port forwards of the service are removed.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Stop every created service
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for stop
+
+.PP
+\fB--running\fP[=false]
+	Stop every running service
+
+.PP
+\fB--stopped\fP[=false]
+	Stop every stopped service
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

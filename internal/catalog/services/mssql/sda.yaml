@@ -1,0 +1,7 @@
+name: MS SQL
+description: Microsoft SQL Server, Developer edition
+category: sql
+connect:
+  - cli: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P '{{.PASSWORD}}'
+endpoints:
+  - url: 'Server={{.HOST}},{{port 1433}};User Id=sa;Password={{.PASSWORD}};Encrypt=False'

@@ -1,0 +1,8 @@
+name: Couchbase
+description: Document database with SQL++ queries
+category: document
+connect:
+  - cli: cbq --user Administrator
+    web: 'http://{{.HOST}}:{{port 8091}}'
+endpoints:
+  - url: 'couchbase://{{.HOST}}'

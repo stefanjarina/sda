@@ -1,0 +1,7 @@
+name: Firebird
+description: Relational database
+category: sql
+connect:
+  - cli: /opt/firebird/bin/isql -user SYSDBA -password '{{.PASSWORD}}' localhost:/var/lib/firebird/data/sda.fdb
+endpoints:
+  - url: '{{.HOST}}/{{port 3050}}:/var/lib/firebird/data/sda.fdb'

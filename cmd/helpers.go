@@ -1,59 +1,19 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/config"
-	"github.com/stefanjarina/sda/internal/docker"
 	"github.com/stefanjarina/sda/internal/utils"
 )
-
-type listMode int
-
-const (
-	listRunning listMode = iota
-	listStopped
-	listCreated
-	listAvailable
-	listCompose
-)
-
-func selectListMode(available, created, running, stopped, compose bool) (listMode, error) {
-	n := 0
-	if available {
-		n++
-	}
-	if created {
-		n++
-	}
-	if running {
-		n++
-	}
-	if stopped {
-		n++
-	}
-	if compose {
-		n++
-	}
-	if n > 1 {
-		return 0, fmt.Errorf("only one of --available, --created, --running, --stopped, or --compose can be specified")
-	}
-	switch {
-	case available:
-		return listAvailable, nil
-	case created:
-		return listCreated, nil
-	case stopped:
-		return listStopped, nil
-	case compose:
-		return listCompose, nil
-	default:
-		return listRunning, nil
-	}
-}
 
 // outputFormats are the values accepted by the --format flag.
 var outputFormats = []string{"table", "json"}
@@ -61,7 +21,7 @@ var outputFormats = []string{"table", "json"}
 // addFormatFlag registers a validated --format flag (table|json) on cmd.
 // Invalid values are rejected by cobra at flag-parse time.
 func addFormatFlag(cmd *cobra.Command) {
-	cmd.Flags().Var(utils.NewEnum(outputFormats, "table"), "format", "Output format: table, json")
+	cmd.Flags().VarP(utils.NewEnum(outputFormats, "table"), "format", "f", "Output format: table, json")
 }
 
 // applyFormatFlag switches the global JSON mode on when --format json is
@@ -81,33 +41,192 @@ func wantsJSON(cmd *cobra.Command) bool {
 	return err == nil && format == "json"
 }
 
-func requireRecreateForVolumes(recreate, volumes bool) error {
-	if volumes && !recreate {
-		return fmt.Errorf("--volumes flag requires --recreate flag")
-	}
-	return nil
+// yesFlag reads the global -y.
+func yesFlag(cmd *cobra.Command) bool {
+	yes, _ := cmd.Flags().GetBool("yes")
+	return yes
 }
 
-func rejectNoOpBulk(verb string, running, stopped bool) error {
-	if verb == "start" && running {
-		return fmt.Errorf("cannot use --running with start; services are already running (use --stopped or --all)")
+// --- services ---------------------------------------------------------------
+
+// installedService returns the discovered service called name. Catalog
+// services that are not installed fail with config.NotInstalledError,
+// anything else with "Unknown service" plus close matches.
+func installedService(name string) (config.Service, error) {
+	for _, s := range app.services {
+		if s.Name == name {
+			warnMetaKeys(s)
+			return s, nil
+		}
 	}
-	if verb == "restart" && stopped {
-		return fmt.Errorf("cannot use --stopped with restart; use 'sda start --stopped' instead (or --running / --all)")
-	}
-	if verb == "stop" && stopped {
-		return fmt.Errorf("cannot use --stopped with stop; services are already stopped (use --running or --all)")
-	}
-	return nil
+	return config.Service{}, serviceLookupError(name)
 }
 
-func lookupConfiguredService(name string) (*config.Service, error) {
-	svc := config.CONFIG.GetServiceByName(name)
-	if svc == nil {
-		return nil, fmt.Errorf("Service '%s' is not in the list of available services", name)
+// serviceLookupError explains why name is not a usable installed service.
+func serviceLookupError(name string) error {
+	err := app.store.RequireInstalled(name)
+	var notInstalled *config.NotInstalledError
+	switch {
+	case errors.As(err, &notInstalled):
+		return err
+	case err == nil:
+		// A folder exists, but discovery skipped it.
+		if nameErr := config.ValidateServiceName(name); nameErr != nil {
+			return fmt.Errorf("Service folder %s is skipped: %v", config.ServiceDir(app.global.Dir, name), nameErr)
+		}
+		return fmt.Errorf("Service folder %s has no compose file (%s)", config.ServiceDir(app.global.Dir, name), strings.Join(config.ComposeFileNames, ", "))
 	}
-	return svc, nil
+	return unknownServiceError(name)
 }
+
+// unknownServiceError is "Unknown service 'x'" plus up to three close matches
+// among installed and catalog services.
+func unknownServiceError(name string) error {
+	candidates := map[string]bool{}
+	for _, s := range app.services {
+		candidates[s.Name] = true
+	}
+	if names, err := app.store.Catalog.List(); err == nil {
+		for _, n := range names {
+			candidates[n] = true
+		}
+	}
+	matches := closeMatches(name, slices.Sorted(func(yield func(string) bool) {
+		for n := range candidates {
+			if !yield(n) {
+				return
+			}
+		}
+	}), 3)
+	if len(matches) == 0 {
+		return fmt.Errorf("Unknown service '%s'", name)
+	}
+	return fmt.Errorf("Unknown service '%s' (did you mean %s?)", name, strings.Join(matches, ", "))
+}
+
+// closeMatches returns up to max candidates within a small edit distance of
+// name, or that contain it or are contained in it, best first.
+func closeMatches(name string, candidates []string, max int) []string {
+	type match struct {
+		name string
+		dist int
+	}
+	var ms []match
+	for _, c := range candidates {
+		d := levenshtein(name, c)
+		limit := 2
+		if len(name) > 6 {
+			limit = 3
+		}
+		if d <= limit || (len(name) >= 3 && (strings.Contains(c, name) || strings.Contains(name, c))) {
+			ms = append(ms, match{c, d})
+		}
+	}
+	slices.SortStableFunc(ms, func(a, b match) int { return a.dist - b.dist })
+	var out []string
+	for i := 0; i < len(ms) && i < max; i++ {
+		out = append(out, ms[i].name)
+	}
+	return out
+}
+
+func levenshtein(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
+// warnMetaKeys warns about unknown keys in a service's sda.yaml.
+func warnMetaKeys(s config.Service) {
+	if len(s.MetaUnknownKeys) > 0 {
+		warnf("%s: unknown keys (typo?): %s", s.Dir+string(os.PathSeparator)+config.MetaFileName, strings.Join(s.MetaUnknownKeys, ", "))
+	}
+}
+
+// prepareService resolves an installed service for compose.
+func prepareService(name string, flags map[string]string) (*compose.Engine, *compose.Project, error) {
+	svc, err := installedService(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	e, err := app.engine()
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := e.Prepare(svc, flags)
+	if err != nil {
+		return nil, nil, err
+	}
+	return e, p, nil
+}
+
+// requireMember checks a [member] argument; "" means the primary member.
+func requireMember(p *compose.Project, member string) (string, error) {
+	if member == "" {
+		return p.Meta.Primary, nil
+	}
+	if !slices.Contains(p.Members, member) {
+		return "", fmt.Errorf("Unknown member '%s' of %s (members: %s)", member, p.Service.Name, strings.Join(p.Members, ", "))
+	}
+	return member, nil
+}
+
+// resolvedMeta returns the service's metadata with member defaults filled
+// in, reading only the compose files (no docker process).
+func resolvedMeta(svc config.Service) (config.Meta, error) {
+	if svc.MetaErr != nil {
+		return svc.Meta, svc.MetaErr
+	}
+	members, err := compose.Members(svc)
+	if err != nil {
+		return svc.Meta, err
+	}
+	meta := svc.Meta
+	meta.Entry = slices.Clone(meta.Entry)
+	meta.Connect = slices.Clone(meta.Connect)
+	meta.Endpoints = slices.Clone(meta.Endpoints)
+	err = meta.Resolve(members)
+	return meta, err
+}
+
+func notCreatedError(name string) error {
+	return fmt.Errorf("Service '%s' is not created (sda up %s)", name, name)
+}
+
+func notRunningError(name string) error {
+	return fmt.Errorf("Service '%s' is not running (sda up %s)", name, name)
+}
+
+// recreatedMembers compares container IDs before and after a compose call:
+// members whose container (same name) got a new ID. Never nil, so JSON
+// output shows [] rather than null.
+func recreatedMembers(before, after *compose.Stack) []string {
+	old := before.ContainerIDs()
+	out := []string{}
+	for _, c := range after.Containers {
+		if id, ok := old[c.Name]; ok && id != c.ID && !slices.Contains(out, c.Member) {
+			out = append(out, c.Member)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// --- bulk mode ----------------------------------------------------------------
 
 type bulkSelector struct {
 	all, running, stopped bool
@@ -115,291 +234,202 @@ type bulkSelector struct {
 
 func (s bulkSelector) count() int {
 	n := 0
-	if s.all {
-		n++
-	}
-	if s.running {
-		n++
-	}
-	if s.stopped {
-		n++
+	for _, b := range []bool{s.all, s.running, s.stopped} {
+		if b {
+			n++
+		}
 	}
 	return n
 }
 
-func (s bulkSelector) validate() error {
-	if s.count() > 1 {
-		return fmt.Errorf("Only one of --all, --running, or --stopped can be specified")
-	}
-	return nil
-}
-
-func (s bulkSelector) list(client *docker.Api) ([]docker.ServiceInfo, string, error) {
+func (s bulkSelector) describe() string {
 	switch {
-	case s.all:
-		svcs, err := client.ListCreated()
-		return svcs, "all services", err
 	case s.running:
-		svcs, err := client.ListRunning()
-		return svcs, "all running services", err
+		return "all running services"
 	case s.stopped:
-		svcs, err := client.ListStopped()
-		return svcs, "all stopped services", err
+		return "all stopped services"
 	default:
-		return nil, "", fmt.Errorf("no bulk selector set")
+		return "all services"
 	}
 }
 
-func readBulkFlags(cmd *cobra.Command) (bulkSelector, bool) {
-	all, _ := cmd.Flags().GetBool("all")
-	running, _ := cmd.Flags().GetBool("running")
-	stopped, _ := cmd.Flags().GetBool("stopped")
-	yes, _ := cmd.Flags().GetBool("yes")
-	return bulkSelector{all: all, running: running, stopped: stopped}, yes
+func (s bulkSelector) selects(st *compose.Stack) bool {
+	switch {
+	case s.running:
+		return st.IsRunning()
+	case s.stopped:
+		return st.IsStopped()
+	default:
+		return st.State != compose.StateNotCreated
+	}
 }
 
-func addBulkFlags(cmd *cobra.Command, verb string) {
-	cmd.Flags().Bool("all", false, fmt.Sprintf("%s all services", verb))
-	cmd.Flags().Bool("running", false, fmt.Sprintf("%s all running services", verb))
-	cmd.Flags().Bool("stopped", false, fmt.Sprintf("%s all stopped services", verb))
+func readBulkFlags(cmd *cobra.Command) bulkSelector {
+	var s bulkSelector
+	if f := cmd.Flags().Lookup("all"); f != nil {
+		s.all, _ = cmd.Flags().GetBool("all")
+	}
+	if f := cmd.Flags().Lookup("running"); f != nil {
+		s.running, _ = cmd.Flags().GetBool("running")
+	}
+	if f := cmd.Flags().Lookup("stopped"); f != nil {
+		s.stopped, _ = cmd.Flags().GetBool("stopped")
+	}
+	return s
 }
 
+// addBulkFlags registers the selectors in which (all, running, stopped).
+func addBulkFlags(cmd *cobra.Command, verb string, which ...string) {
+	if len(which) == 0 {
+		which = []string{"all", "running", "stopped"}
+	}
+	for _, w := range which {
+		switch w {
+		case "all":
+			cmd.Flags().Bool("all", false, fmt.Sprintf("%s every created service", verb))
+		case "running":
+			cmd.Flags().Bool("running", false, fmt.Sprintf("%s every running service", verb))
+		case "stopped":
+			cmd.Flags().Bool("stopped", false, fmt.Sprintf("%s every stopped service", verb))
+		}
+	}
+}
+
+// bulkOrExactArgs accepts either one service or a bulk flag.
 func bulkOrExactArgs(cmd *cobra.Command, args []string) error {
-	sel, _ := readBulkFlags(cmd)
+	sel := readBulkFlags(cmd)
+	if sel.count() > 1 {
+		return fmt.Errorf("only one of --all, --running or --stopped can be specified")
+	}
 	if sel.count() > 0 {
 		if len(args) > 0 {
-			return fmt.Errorf("cannot specify service name with bulk flags")
+			return fmt.Errorf("cannot specify a service name with --all, --running or --stopped")
 		}
 		return nil
 	}
 	return cobra.ExactArgs(1)(cmd, args)
 }
 
-func bulkPrompt(prompt, actionDesc string, names []string, volumes bool) string {
-	joined := strings.Join(names, ", ")
-	if volumes {
-		return fmt.Sprintf("%s %s (%s) and all volumes? (Y/n): ", prompt, actionDesc, joined)
-	}
-	return fmt.Sprintf("%s %s (%s)? (Y/n): ", prompt, actionDesc, joined)
-}
-
+// bulkItem is one service in a bulk JSON document.
 type bulkItem struct {
-	Service string `json:"service"`
-	Error   string `json:"error,omitempty"`
+	Name  string `json:"name"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
 }
 
-type bulkDocument struct {
-	OK       []string   `json:"ok"`
-	Failed   []bulkItem `json:"failed"`
-	Warnings []string   `json:"warnings,omitempty"`
+// bulkTarget is a stack selected by a bulk flag.
+type bulkTarget struct {
+	name  string
+	stack *compose.Stack
+	// orphan: the project's folder is gone (only rm handles it).
+	orphan bool
 }
 
-type bulkOutcome struct {
-	verb    string
-	started string
-	ok      []string
-	failed  []bulkItem
-	warns   []string
+// bulkSpec drives runBulk.
+type bulkSpec struct {
+	sel bulkSelector
+	// verb is used in prompts and errors ("start"), done in messages ("started").
+	verb, done string
+	// orphans includes projects whose folder was deleted (rm only).
+	orphans bool
+	// prompt overrides the confirmation question; "" = "<Verb> <selection> (a, b)? (Y/n): ".
+	prompt func(names []string) string
+	yes    bool
+	action func(bulkTarget) error
 }
 
-func newBulkOutcome(verb, started string) *bulkOutcome {
-	return &bulkOutcome{
-		verb:    verb,
-		started: started,
-		ok:      []string{},
-		failed:  []bulkItem{},
-	}
-}
-
-func (o *bulkOutcome) record(name string, err error) {
+// runBulk applies spec.action to every selected stack. One failure does not
+// stop the rest; the exit code is 1 if any failed. JSON output is an array
+// of {name, ok, error?}.
+func runBulk(spec bulkSpec) error {
+	e, err := app.engine()
 	if err != nil {
-		o.failed = append(o.failed, bulkItem{Service: name, Error: err.Error()})
-		if !utils.JSONMode() {
-			utils.Error(fmt.Sprintf("Failed to %s service '%s': %v", o.verb, name, err))
+		return err
+	}
+	stacks, err := e.Status()
+	if err != nil {
+		return fmt.Errorf("Failed to list services: %v", err)
+	}
+	installed := map[string]bool{}
+	for _, s := range app.services {
+		installed[s.Name] = true
+	}
+	var targets []bulkTarget
+	for _, name := range compose.SortedServices(stacks) {
+		st := stacks[name]
+		if !spec.sel.selects(st) {
+			continue
 		}
-		return
+		orphan := !installed[name]
+		if orphan && !spec.orphans {
+			continue
+		}
+		targets = append(targets, bulkTarget{name: name, stack: st, orphan: orphan})
 	}
-	o.ok = append(o.ok, name)
-	if !utils.JSONMode() {
-		fmt.Printf("%s service '%s'\n", o.started, name)
+
+	if len(targets) == 0 {
+		if utils.JSONMode() {
+			utils.JSON([]bulkItem{})
+			return nil
+		}
+		fmt.Printf("No services to %s\n", spec.verb)
+		return nil
 	}
-}
 
-func (o *bulkOutcome) warn(msg string) {
-	o.warns = append(o.warns, msg)
-	if !utils.JSONMode() {
-		utils.Error(msg)
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.name
 	}
-}
+	if !spec.yes {
+		question := fmt.Sprintf("%s %s (%s)? (Y/n): ", capitalize(spec.verb), spec.sel.describe(), strings.Join(names, ", "))
+		if spec.prompt != nil {
+			question = spec.prompt(names)
+		}
+		if err := confirmOrCancel(question); err != nil {
+			return err
+		}
+	}
 
-func (o *bulkOutcome) document() bulkDocument {
-	return bulkDocument{OK: o.ok, Failed: o.failed, Warnings: o.warns}
-}
-
-// finish emits the JSON document (in JSON mode) and returns an error when
-// any service failed.
-func (o *bulkOutcome) finish() error {
+	items := []bulkItem{}
+	var failed []string
+	for _, t := range targets {
+		err := spec.action(t)
+		item := bulkItem{Name: t.name, OK: err == nil}
+		if err != nil {
+			item.Error = err.Error()
+			failed = append(failed, t.name)
+			if !utils.JSONMode() {
+				utils.Error(fmt.Sprintf("Failed to %s service '%s': %v", spec.verb, t.name, err))
+			}
+		} else if !utils.JSONMode() {
+			fmt.Printf("Service '%s' %s\n", t.name, spec.done)
+		}
+		items = append(items, item)
+	}
 	if utils.JSONMode() {
-		utils.JSON(o.document())
-		if len(o.failed) > 0 {
+		utils.JSON(items)
+		if len(failed) > 0 {
 			return errReported
 		}
 		return nil
 	}
-	if len(o.failed) > 0 {
-		names := make([]string, len(o.failed))
-		for i, f := range o.failed {
-			names[i] = f.Service
-		}
-		return fmt.Errorf("Failed to %s: %s", o.verb, strings.Join(names, ", "))
+	if len(failed) > 0 {
+		return fmt.Errorf("Failed to %s: %s", spec.verb, strings.Join(failed, ", "))
 	}
 	return nil
 }
 
-func emitEmptyBulk(msg string) {
-	if utils.JSONMode() {
-		utils.JSON(bulkDocument{OK: []string{}, Failed: []bulkItem{}})
-		return
+func capitalize(s string) string {
+	if s == "" {
+		return s
 	}
-	fmt.Println(msg)
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-type bulkSpec struct {
-	verb     string
-	started  string
-	empty    string
-	prompt   string
-	yes      bool
-	volumes  bool
-	action   func(docker.ServiceInfo) error
-	afterOK  func(docker.ServiceInfo, *bulkOutcome)
-	afterAll func(*bulkOutcome)
-}
-
-func runBulk(client *docker.Api, sel bulkSelector, spec bulkSpec) error {
-	if err := sel.validate(); err != nil {
-		return err
+// removeForwards removes the forwards of a service after stop / rm. A
+// failure is a warning: the stack itself was handled.
+func removeForwards(e *compose.Engine, service string) {
+	if _, err := e.RemoveForwards(compose.ForwardFilter{Service: service}); err != nil {
+		warnf("failed to remove the forwards of '%s': %v", service, err)
 	}
-	if err := rejectNoOpBulk(spec.verb, sel.running, sel.stopped); err != nil {
-		return err
-	}
-	services, actionDesc, err := sel.list(client)
-	if err != nil {
-		return fmt.Errorf("Failed to list services: %v", err)
-	}
-	if len(services) == 0 {
-		emitEmptyBulk(spec.empty)
-		return nil
-	}
-	if !spec.yes {
-		names := make([]string, len(services))
-		for i, s := range services {
-			names[i] = s.Name
-		}
-		if err := confirmOrCancel(bulkPrompt(spec.prompt, actionDesc, names, spec.volumes)); err != nil {
-			return err
-		}
-	}
-	outcome := newBulkOutcome(spec.verb, spec.started)
-	for _, s := range services {
-		err := spec.action(s)
-		outcome.record(s.Name, err)
-		if err == nil && spec.afterOK != nil {
-			spec.afterOK(s, outcome)
-		}
-	}
-	if spec.afterAll != nil {
-		spec.afterAll(outcome)
-	}
-	return outcome.finish()
-}
-
-// volumeOptions are the mount options `docker run --volume` accepts in its
-// third segment (comma-separated).
-var volumeOptions = map[string]bool{
-	"ro": true, "rw": true, "z": true, "Z": true, "nocopy": true,
-	"shared": true, "slave": true, "private": true,
-	"rshared": true, "rslave": true, "rprivate": true,
-	"consistent": true, "cached": true, "delegated": true,
-}
-
-// hasDrivePrefix reports whether s starts with a Windows drive path such as
-// `C:\` or `C:/`, whose colon must not be read as a volume separator.
-func hasDrivePrefix(s string) bool {
-	if len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
-		return false
-	}
-	c := s[0]
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-}
-
-// nextVolumeSegment returns s up to the next separating colon and the rest
-// after it (ok is false when there is no further colon).
-func nextVolumeSegment(s string) (segment, rest string, ok bool) {
-	start := 0
-	if hasDrivePrefix(s) {
-		start = 2
-	}
-	i := strings.IndexByte(s[start:], ':')
-	if i < 0 {
-		return s, "", false
-	}
-	return s[:start+i], s[start+i+1:], true
-}
-
-// parseVolumeFlag parses a --volume value of the form SOURCE:TARGET[:OPTIONS].
-// SOURCE may be a named volume, a Unix path, a relative path or a Windows
-// drive path (C:\data or C:/data); TARGET must be absolute.
-func parseVolumeFlag(value string) (config.Volume, error) {
-	invalid := func(reason string) (config.Volume, error) {
-		return config.Volume{}, fmt.Errorf("invalid volume format: %s (%s; expected SOURCE:TARGET[:OPTIONS])", value, reason)
-	}
-
-	source, rest, ok := nextVolumeSegment(value)
-	if !ok {
-		return invalid("missing target")
-	}
-	target, options, hasOptions := nextVolumeSegment(rest)
-	if source == "" {
-		return invalid("empty source")
-	}
-	if target == "" {
-		return invalid("empty target")
-	}
-	if !strings.HasPrefix(target, "/") && !hasDrivePrefix(target) {
-		return invalid("target must be an absolute path")
-	}
-	if hasOptions {
-		if options == "" {
-			return invalid("empty options")
-		}
-		for opt := range strings.SplitSeq(options, ",") {
-			if !volumeOptions[opt] {
-				return invalid(fmt.Sprintf("unknown option %q", opt))
-			}
-		}
-	}
-
-	isBind := strings.HasPrefix(source, "/") || strings.HasPrefix(source, "\\") ||
-		strings.HasPrefix(source, ".") || strings.HasPrefix(source, "~") ||
-		hasDrivePrefix(source)
-
-	return config.Volume{
-		Source:  source,
-		Target:  target,
-		Options: options,
-		IsNamed: !isBind,
-	}, nil
-}
-
-// requireContainer returns an error unless the service's container exists.
-func requireContainer(client *docker.Api, name string) error {
-	exists, err := client.Exists(name)
-	if err != nil {
-		return fmt.Errorf("Failed to check if service '%s' exists: %v", name, err)
-	}
-	if !exists {
-		return fmt.Errorf("Service '%s' not found", name)
-	}
-	return nil
 }

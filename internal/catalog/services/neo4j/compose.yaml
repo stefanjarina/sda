@@ -1,0 +1,19 @@
+# Neo4j: Graph database.
+services:
+  neo4j:
+    image: neo4j:${SDA_VERSION:-latest}
+    environment:
+      NEO4J_AUTH: neo4j/${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_7474:-7474}:7474"
+      - "${SDA_PORT_7687:-7687}:7687"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7474"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

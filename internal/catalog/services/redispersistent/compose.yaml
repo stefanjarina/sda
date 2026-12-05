@@ -1,0 +1,17 @@
+# Redis Persistent: Redis with append-only persistence.
+services:
+  redispersistent:
+    image: redis:${SDA_VERSION:-latest}
+    command: ["--appendonly", "yes"]
+    ports:
+      - "${SDA_PORT_6379:-6379}:6379"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

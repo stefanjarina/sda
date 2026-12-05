@@ -1,0 +1,23 @@
+# Clickhouse: Column-oriented analytics database.
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:${SDA_VERSION:-latest}
+    environment:
+      CLICKHOUSE_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_8123:-8123}:8123"
+      - "${SDA_PORT_9000:-9000}:9000"
+    volumes:
+      - data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

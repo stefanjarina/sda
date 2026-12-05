@@ -39,6 +39,10 @@ func renderTable(w io.Writer, rows [][]tableCell) error {
 
 	var b strings.Builder
 	for _, row := range rows {
+		// Trailing empty cells would leave trailing spaces.
+		for len(row) > 1 && row[len(row)-1].Text == "" {
+			row = row[:len(row)-1]
+		}
 		for i, c := range row {
 			if c.Color != "" {
 				b.WriteString(c.Color)

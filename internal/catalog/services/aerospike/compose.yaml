@@ -1,0 +1,20 @@
+# Aerospike: Key-value and document database.
+# The config (/etc/aerospike/aerospike.conf) is rendered from env vars on every start, so only
+# the data directory is kept.
+services:
+  aerospike:
+    image: aerospike/aerospike-server:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_3000:-3000}:3000"
+      - "${SDA_PORT_3001:-3001}:3001"
+      - "${SDA_PORT_3002:-3002}:3002"
+    volumes:
+      - data:/opt/aerospike/data
+    healthcheck:
+      test: ["CMD", "asinfo", "-v", "status"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

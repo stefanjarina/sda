@@ -1,0 +1,7 @@
+# Trino: Distributed SQL query engine.
+# No healthcheck here: the image declares its own.
+services:
+  trino:
+    image: trinodb/trino:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_8080:-8088}:8080"

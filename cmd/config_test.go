@@ -3,401 +3,401 @@ package cmd
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stefanjarina/sda/internal/catalog"
+	"github.com/stefanjarina/sda/internal/config"
 )
 
-func (h *harness) writeConfig(content string) {
-	h.t.Helper()
-	if err := os.WriteFile(h.cfgPath, []byte(content), 0o600); err != nil {
-		h.t.Fatal(err)
-	}
-}
-
-func (h *harness) readConfig() string {
-	h.t.Helper()
-	data, err := os.ReadFile(h.cfgPath)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	return string(data)
-}
-
-func issueMessages(issues []configIssue) string {
-	var parts []string
-	for _, i := range issues {
-		parts = append(parts, i.String())
-	}
-	return strings.Join(parts, "\n")
-}
-
-// --- path / edit -------------------------------------------------------------
+// --- config path / edit -----------------------------------------------------------
 
 func TestConfigPath(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("config", "path")
-	res.expect(t, 0)
-	if strings.TrimSpace(res.stdout) != h.cfgPath {
-		t.Fatalf("stdout = %q, want %q", res.stdout, h.cfgPath)
+	if res := h.run("config", "path").ok(t); strings.TrimSpace(res.stdout) != h.cfgPath {
+		t.Errorf("stdout = %q", res.stdout)
 	}
-
-	res = h.run("config", "path", "--json")
-	res.expect(t, 0)
-	got := decodeJSON[map[string]any](t, res.stdout)
-	if got["path"] != h.cfgPath || got["exists"] != true {
-		t.Fatalf("json = %v", got)
+	if res := h.run("config", "path", "stack").ok(t); strings.TrimSpace(res.stdout) != filepath.Join(h.dir, "services", "stack") {
+		t.Errorf("stdout = %q", res.stdout)
 	}
-}
-
-func TestConfigCommandsWorkWithBrokenConfig(t *testing.T) {
-	h := newHarness(t)
-	h.writeConfig("prefix: sda\nservices:\n  - name: foo\n   bad: indent\n")
-
-	h.run("list").expect(t, 1) // regular commands refuse a broken file
-	h.run("config", "path").expect(t, 0)
-
-	res := h.run("config", "validate", "--json")
-	res.expect(t, 1)
-	r := decodeJSON[validationReport](t, res.stdout)
-	if r.Valid || len(r.Errors) != 1 || !strings.Contains(r.Errors[0].Message, "yaml") {
-		t.Fatalf("report = %+v", r)
+	doc := decodeJSON[map[string]any](t, h.run("config", "path", "qdrant", "--json").ok(t).stdout)
+	if doc["exists"] != false {
+		t.Errorf("doc = %v", doc)
+	}
+	h.run("config", "path", "nope").expect(t, 1).errContains(t, "Unknown service 'nope'")
+	for _, name := range []string{"..", ".", "../services"} {
+		h.run("config", "path", name).expect(t, 1).errContains(t, "Unknown service '"+name+"'")
 	}
 }
 
-func TestConfigEditRunsEditorThenValidates(t *testing.T) {
+// A path-like name never reaches a file outside its own service folder.
+func TestConfigEditRejectsPathNames(t *testing.T) {
 	h := newHarness(t)
-	var got []string
-	old := runEditor
-	runEditor = func(argv []string) error { got = argv; return nil }
-	t.Cleanup(func() { runEditor = old })
-
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", `"C:\Program Files\Editor\ed.exe" --wait`)
-	res := h.run("config", "edit")
-	res.expect(t, 0)
-	want := []string{`C:\Program Files\Editor\ed.exe`, "--wait", h.cfgPath}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("editor argv = %q, want %q", got, want)
+	h.status()
+	h.run("config", "edit", "..", "--meta").expect(t, 1).errContains(t, "Unknown service '..'")
+	h.run("config", "edit", ".", "--env").expect(t, 1).errContains(t, "Unknown service '.'")
+	h.run("logs", "..").expect(t, 1).errContains(t, "Unknown service '..'")
+	h.run("up", "..").expect(t, 1).errContains(t, "Unknown service '..'")
+	if len(h.edited) != 0 {
+		t.Errorf("editor opened %v", h.edited)
 	}
-	if !strings.Contains(res.stdout, "is valid") {
-		t.Fatalf("stdout = %q, want validation result", res.stdout)
+}
+
+func TestConfigCommandsWorkOnBrokenConfig(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.cfgPath, "prefix: [broken\n")
+	h.run("ls").expect(t, 1)
+	h.run("config", "path").ok(t)
+	h.run("config", "validate").expect(t, 1).contains(t, "error:")
+}
+
+func TestConfigEdit(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	h.run("config", "edit").ok(t).contains(t, "Config is valid")
+	t.Setenv("VISUAL", "code --wait")
+	h.run("config", "edit", "postgres").ok(t)
+	h.run("config", "edit", "redis", "--meta").ok(t)
+	h.run("config", "edit", "redis", "--env").ok(t)
+	if len(h.edited) != 4 {
+		t.Fatalf("edited = %v", h.edited)
+	}
+	if !slices.Equal(h.edited[1], []string{"code", "--wait", h.svcFile("postgres", "compose.yaml")}) ||
+		h.edited[2][2] != h.svcFile("redis", "sda.yaml") || h.edited[3][2] != h.svcFile("redis", "override.env") {
+		t.Errorf("edited = %v", h.edited)
+	}
+	if meta := h.readFile(h.svcFile("redis", "sda.yaml")); !strings.Contains(meta, "# sda metadata of redis") {
+		t.Errorf("skeleton = %q", meta)
+	}
+	if env := h.readFile(h.svcFile("redis", "override.env")); env != config.EnvFileHeader+"\n" {
+		t.Errorf("override.env = %q", env)
 	}
 
-	t.Setenv("VISUAL", "code -w")
-	h.run("config", "edit").expect(t, 0)
-	if got[0] != "code" || got[1] != "-w" {
-		t.Fatalf("VISUAL should win over EDITOR, got %q", got)
+	h.model("qdrant", `{"services":{"qdrant":{"image":"q","ports":[{"target":6333,"published":"6333","protocol":"tcp"}]}}}`, `{"services":{}}`)
+	h.run("config", "edit", "qdrant").ok(t).contains(t, "Installed 'qdrant' from the catalog")
+	if _, err := os.Stat(h.svcFile("qdrant", "compose.yaml")); err != nil {
+		t.Error("qdrant not installed")
 	}
+	h.run("config", "edit", "--meta").expect(t, 1).errContains(t, "need a service")
+	h.run("config", "edit", "redis", "--meta", "--env").expect(t, 1)
+	h.run("config", "edit", "nope").expect(t, 1).errContains(t, "Unknown service 'nope'")
 
-	// An edit that breaks the file is reported with a failing exit code.
+	// A broken edit is reported, exit 1.
 	runEditor = func(argv []string) error {
-		return os.WriteFile(argv[len(argv)-1], []byte("prefix: ''\n"), 0o600)
+		writeFile(t, argv[len(argv)-1], "endpoints: [broken\n")
+		return nil
 	}
-	res = h.run("config", "edit")
-	res.expect(t, 1)
-	if !strings.Contains(res.stdout, "prefix is empty") {
-		t.Fatalf("stdout = %q", res.stdout)
+	h.run("config", "edit", "redis", "--meta").expect(t, 1).contains(t, "redis:", "error:")
+}
+
+func TestEditorCommand(t *testing.T) {
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "nano -w")
+	if got := editorCommand(); !slices.Equal(got, []string{"nano", "-w"}) {
+		t.Errorf("editor = %v", got)
+	}
+	t.Setenv("EDITOR", "")
+	if got := editorCommand(); len(got) != 1 {
+		t.Errorf("default editor = %v", got)
 	}
 }
 
-func TestConfigEditMissingUserConfigFails(t *testing.T) {
+// --- config validate -----------------------------------------------------------------
+
+func TestConfigValidateHealthy(t *testing.T) {
 	h := newHarness(t)
-	h.cfgPath = filepath.Join(h.dir, "missing.yaml")
-	res := h.run("config", "edit")
-	res.expect(t, 1)
-	if !strings.Contains(res.stderr, "not found") {
-		t.Fatalf("stderr = %q", res.stderr)
+	h.status()
+	res := h.run("config", "validate").ok(t)
+	if res.stdout != "Config is valid\n" {
+		t.Errorf("stdout = %q", res.stdout)
+	}
+	doc := decodeJSON[validationReport](t, h.run("config", "validate", "--json").ok(t).stdout)
+	if !doc.OK || len(doc.Errors) != 0 || len(doc.Warnings) != 0 {
+		t.Errorf("doc = %+v", doc)
 	}
 }
 
-// --- validate ----------------------------------------------------------------
-
-func TestConfigValidateTestConfigIsValid(t *testing.T) {
+func TestConfigValidateProblems(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("config", "validate")
-	res.expect(t, 0)
-	if !strings.Contains(res.stdout, "is valid") {
-		t.Fatalf("stdout = %q", res.stdout)
-	}
-}
+	writeFile(t, h.cfgPath, testGlobal+"portConflct: random\n")
+	writeFile(t, h.svcFile("rm", "compose.yaml"), redisCompose)
+	writeFile(t, h.svcFile("empty", "README"), "x")
+	writeFile(t, h.svcFile("redis", "sda.yaml"), "clii: x\nendpoints:\n  - url: '{{port 6379'\n")
+	writeFile(t, h.svcFile("stack", "sda.yaml"), stackMeta+"  - name: web\n    url: 'http://{{port 1}}'\n  - name: bad\n    member: nope\n    url: x\n")
+	writeFile(t, h.svcFile("postgres", "compose.yaml"), pgCompose+"networks:\n  shared:\n    name: sda-net\n")
+	writeFile(t, h.svcFile("broken", "compose.yaml"), "services:\n  a:\n    image: a\n")
+	h.fake.On("sda-broken", "config", "--format", "json").Fails("service a: invalid thing")
+	writeFile(t, h.svcFile("other", "compose.yaml"), "services:\n  other:\n    image: o\n")
+	h.model("other", `{"services":{"other":{"image":"o","build":{"context":"."},"ports":[{"target":5432,"published":"5432","protocol":"tcp"}]}}}`, `{"services":{}}`)
+	writeFile(t, h.svcFile("multi", "compose.yaml"), "services:\n  a:\n    image: a\n  b:\n    image: b\n")
+	writeFile(t, h.svcFile("multi", "sda.yaml"), "primary: a\n")
+	h.model("multi", `{"services":{"a":{"image":"a"},"b":{"image":"b","ports":[{"target":1,"published":"1","protocol":"tcp"}]}}}`, `{"services":{}}`)
+	h.status(container("gone", "x", "running", ""))
 
-func TestConfigValidateEmbeddedDefaultsHaveNoErrors(t *testing.T) {
-	h := newHarness(t)
-	h.writeConfig(string(defaultCfgFile))
-	res := h.run("config", "validate", "--json")
-	res.expect(t, 0)
-	r := decodeJSON[validationReport](t, res.stdout)
-	if !r.Valid {
-		t.Fatalf("defaults have errors:\n%s", issueMessages(r.Errors))
-	}
-	// mariadb and mysql share 3306 by design: reported once, as a warning.
-	if !strings.Contains(issueMessages(r.Warnings), "host port 3306 is used by mariadb, mysql") {
-		t.Fatalf("warnings:\n%s", issueMessages(r.Warnings))
-	}
-}
-
-func TestConfigValidateReportsEveryProblem(t *testing.T) {
-	h := newHarness(t)
-	h.writeConfig(`defaultNetwork: net
-prefix: sda
-services:
-  - name: postgres
-    docker:
-      imageName: postgres
-      imagname: typo
-      portMappings:
-        - host: 5432
-          container: 5432
-        - host: 70000
-          container: 5432
-        - hostIp: localhost
-          host: 1234
-          container: 1
-      envVars:
-        - PASSWORD={{.PASSWD}}
-  - name: postgres
-    docker:
-      imageName: postgres
-  - name: noimage
-    docker:
-      portMappings:
-        - host: 5432
-          container: 5432
-  - name: dagu
-    compose: ./dagu
-  - name: missing
-    compose: ./nowhere
-  - name: Bad_Compose
-    compose: ./dagu
-`)
-	res := h.run("config", "validate", "--json")
-	res.expect(t, 1)
-	r := decodeJSON[validationReport](t, res.stdout)
-
-	errs := issueMessages(r.Errors)
+	res := h.run("config", "validate").expect(t, 1)
+	res.errContains(t, "Config has")
 	for _, want := range []string{
-		"service 'postgres': portMappings[1].host 70000 is not a port",
-		`service 'postgres': portMappings[2].hostIp "localhost" is not an IP address`,
-		"service 'postgres': envVars[0]",
-		"service 'postgres': duplicate service name",
-		"service 'noimage': docker.imageName is empty",
-		"service 'missing': compose path not found",
-		"service 'Bad_Compose': compose project names may only contain lowercase",
+		"unknown key 'portConflct'",
+		"reserved",
+		"no compose file",
+		"sda.yaml: unknown key 'clii'",
+		"invalid template",
+		"name 'web' is used more than once",
+		"'nope' is not a service in the compose file",
+		"declares the shared network sda-net (shared)",
+		"docker compose config failed",
+		"service a: invalid thing",
+		"member other has a build: section",
+		"host port 5432 is published by other, postgres",
+		"internal member b publishes host port 1",
+		"project sda-gone has no service folder",
 	} {
-		if !strings.Contains(errs, want) {
-			t.Errorf("errors missing %q; got:\n%s", want, errs)
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("report lacks %q:\n%s", want, res.stdout)
 		}
-	}
-	if strings.Contains(errs, "service 'dagu'") {
-		t.Errorf("valid compose service reported:\n%s", errs)
 	}
 
-	warns := issueMessages(r.Warnings)
-	for _, want := range []string{"imagname", "host port 5432 is used by postgres, noimage"} {
-		if !strings.Contains(warns, want) {
-			t.Errorf("warnings missing %q; got:\n%s", want, warns)
-		}
+	doc := decodeJSON[validationReport](t, h.run("config", "validate", "--json").expect(t, 1).stdout)
+	if doc.OK || len(doc.Errors) == 0 || len(doc.Warnings) == 0 {
+		t.Errorf("doc = %+v", doc)
 	}
+
+	// One service only: no global or cross-service checks.
+	res = h.run("config", "validate", "multi").expect(t, 0)
+	if !strings.Contains(res.stdout, "internal member b") || strings.Contains(res.stdout, "portconflct") || strings.Contains(res.stdout, "sda-gone") {
+		t.Errorf("scoped report:\n%s", res.stdout)
+	}
+	h.run("config", "validate", "qdrant").expect(t, 1).errContains(t, "is not installed")
 }
 
-func TestConfigValidateMissingFile(t *testing.T) {
+// A broken sda.yaml does not hide the compose file's problems (no early
+// exit): compose is still validated, without the metadata checks.
+func TestConfigValidateBrokenMetaStillChecksCompose(t *testing.T) {
 	h := newHarness(t)
-	h.cfgPath = filepath.Join(h.dir, "missing.yaml")
-	h.run("config", "validate").expect(t, 1)
-	if _, err := os.Stat(h.cfgPath); err == nil {
-		t.Fatal("validate must not create the config file")
+	h.status()
+	writeFile(t, h.svcFile("bad", "compose.yaml"), "services:\n  a:\n    image: a\n  b:\n    image: b\nnetworks:\n  shared:\n    name: sda-net\n")
+	writeFile(t, h.svcFile("bad", "sda.yaml"), "primary: [a\n")
+	h.fake.On("sda-bad", "config", "--quiet").Fails("service b: invalid thing")
+	res := h.run("config", "validate", "bad").expect(t, 1)
+	for _, want := range []string{
+		"sda.yaml",
+		"declares the shared network sda-net (shared)",
+		"docker compose config failed",
+		"service b: invalid thing",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("report lacks %q:\n%s", want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "set primary") {
+		t.Errorf("metadata checks ran on the default metadata:\n%s", res.stdout)
 	}
 }
 
-// --- diff ----------------------------------------------------------------------
+func TestConfigValidateRenderErrors(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	writeFile(t, h.svcFile("stack", "sda.yaml"), stackMeta+"  - name: internal\n    url: 'http://{{port \"db\" 5432}}'\n  - name: env\n    url: '{{env \"MISSING\"}}'\n")
+	res := h.run("config", "validate", "stack").expect(t, 1)
+	res.contains(t, "db is an internal member", "variable MISSING is not set")
+}
+
+// --- config diff / reset ---------------------------------------------------------------
+
+// catalogEnv installs catalog services with a manifest and shapes their
+// states: valkey outdated, qdrant modified, mysql conflict, cassandra removed.
+func catalogEnv(t *testing.T, h *harness) *config.Store {
+	t.Helper()
+	store, err := config.OpenStore(h.dir, testCatalog(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"valkey", "qdrant", "mysql", "cassandra", "mongodb"} {
+		if err := store.Materialize(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := "services:\n  valkey:\n    image: valkey/valkey:7\n"
+	writeFile(t, h.svcFile("valkey", "compose.yaml"), old)
+	store.Manifest.Services["valkey"].Files["compose.yaml"] = catalog.HashBytes([]byte(old))
+
+	writeFile(t, h.svcFile("qdrant", "compose.yaml"), "# mine\n"+h.readFile(h.svcFile("qdrant", "compose.yaml")))
+	writeFile(t, h.svcFile("qdrant", "notes.txt"), "extra")
+	writeFile(t, h.svcFile("qdrant", "override.env"), "SDA_PORT_6333=1\n")
+
+	writeFile(t, h.svcFile("mysql", "compose.yaml"), "# mine\n")
+	store.Manifest.Services["mysql"].Files["compose.yaml"] = catalog.HashBytes([]byte("older"))
+	store.Manifest.Services["mysql"].Files["init.sql"] = catalog.HashBytes([]byte("gone"))
+	writeFile(t, h.svcFile("mysql", "init.sql"), "gone")
+
+	if err := os.RemoveAll(h.svcFile("cassandra", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
 
 func TestConfigDiff(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("config", "diff", "--json")
-	res.expect(t, 0)
-	d := decodeJSON[configDiff](t, res.stdout)
-
-	if !slices.Contains(d.Missing, "mssql") || slices.Contains(d.Missing, "postgres") {
-		t.Fatalf("missing = %v", d.Missing)
-	}
-	if !reflect.DeepEqual(d.Custom, []string{"dagu"}) {
-		t.Fatalf("custom = %v", d.Custom)
-	}
-	var pg *serviceDiff
-	for i := range d.Changed {
-		if d.Changed[i].Name == "postgres" {
-			pg = &d.Changed[i]
-		}
-	}
-	if pg == nil {
-		t.Fatalf("postgres not reported as changed: %+v", d.Changed)
-	}
-	if !slices.Contains(pg.Fields, fieldDiff{Field: "defaultVersion", Value: "16", Default: "latest"}) {
-		t.Fatalf("postgres fields = %+v", pg.Fields)
-	}
-
-	var password *fieldDiff
-	for i := range d.Settings {
-		if d.Settings[i].Field == "defaultPassword" {
-			password = &d.Settings[i]
-		}
-	}
-	if password == nil || !password.Hidden || password.Value != "" || strings.Contains(res.stdout, "Default123++") {
-		t.Fatalf("password must be reported without its value: %+v", d.Settings)
-	}
-
-	res = h.run("config", "diff")
-	res.expect(t, 0)
-	for _, want := range []string{"+ mssql", "~ postgres", "defaultVersion: 16 (default: latest)", "* dagu", "defaultPassword: changed from the default"} {
+	catalogEnv(t, h)
+	res := h.run("config", "diff").ok(t)
+	for _, want := range []string{
+		"outdated   valkey", "compose.yaml (changed in catalog)",
+		"modified   qdrant", "compose.yaml (changed), notes.txt (extra)",
+		"conflict   mysql", "compose.yaml (changed by you and in catalog), init.sql (removed from catalog)",
+		"removed    cassandra", "new        mariadb", "custom     stack",
+	} {
 		if !strings.Contains(res.stdout, want) {
-			t.Errorf("text diff missing %q:\n%s", want, res.stdout)
+			t.Errorf("diff lacks %q:\n%s", want, res.stdout)
 		}
 	}
+	if strings.Contains(res.stdout, "mongodb") || strings.Contains(res.stdout, "override.env") {
+		t.Errorf("current services and local files must not appear:\n%s", res.stdout)
+	}
+	if res := h.run("config", "diff", "--all").ok(t); !strings.Contains(res.stdout, "current    mongodb") {
+		t.Errorf("--all:\n%s", res.stdout)
+	}
+	entries := decodeJSON[[]diffEntry](t, h.run("config", "diff", "qdrant", "mongodb", "--json").ok(t).stdout)
+	if len(entries) != 2 || entries[0].State != "modified" || len(entries[0].Files) != 2 || entries[1].State != "current" {
+		t.Errorf("entries = %+v", entries)
+	}
+	h.run("config", "diff", "nope").expect(t, 1).errContains(t, "Unknown service 'nope'")
 }
 
-func TestConfigDiffOfDefaultsIsEmpty(t *testing.T) {
+func TestConfigResetUpgrade(t *testing.T) {
 	h := newHarness(t)
-	h.writeConfig(string(defaultCfgFile))
-	res := h.run("config", "diff")
-	res.expect(t, 0)
-	if !strings.Contains(res.stdout, "No differences") {
-		t.Fatalf("stdout = %q", res.stdout)
-	}
-}
+	catalogEnv(t, h)
+	resetNow = func() time.Time { return time.Date(2026, 12, 5, 14, 22, 33, 0, time.Local) }
+	defer func() { resetNow = time.Now }()
 
-// --- reset ---------------------------------------------------------------------
-
-func TestConfigResetAddsMissingDefaultsKeepingUserContent(t *testing.T) {
-	h := newHarness(t)
-	h.writeConfig("# my comment\n" + testConfig)
-	h.answer(true)
-
-	res := h.run("config", "reset")
-	res.expect(t, 0)
-	if len(h.prompts) != 1 || !strings.Contains(h.prompts[0], "add mssql") {
-		t.Fatalf("prompts = %q", h.prompts)
-	}
-
-	got := h.readConfig()
-	if !strings.Contains(got, "# my comment") || !strings.Contains(got, "source: '{{.NAME}}'") {
-		t.Fatalf("comments/quoting lost:\n%s", got[:300])
-	}
-	cfg, _, err := parseConfig([]byte(got))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.GetServiceByName("postgres").Version != "16" {
-		t.Fatal("existing postgres customisation was overwritten")
-	}
-	if !cfg.ServiceExists("dagu") || !cfg.ServiceExists("mssql") || !cfg.ServiceExists("portainer") {
-		t.Fatalf("services = %v", cfg.GetAllServiceNames())
-	}
-	if cfg.Password != "Default123++" {
-		t.Fatalf("settings changed: %+v", cfg)
-	}
-
-	backup, err := os.ReadFile(h.cfgPath + ".bak")
-	if err != nil || string(backup) != "# my comment\n"+testConfig {
-		t.Fatalf("backup = %q, %v", backup, err)
-	}
-
-	// Nothing left to add: no prompt, no write.
-	res = h.run("config", "reset")
-	res.expect(t, 0)
-	if !strings.Contains(res.stdout, "nothing to do") {
-		t.Fatalf("stdout = %q", res.stdout)
-	}
-}
-
-func TestConfigResetDeclinedLeavesFileAlone(t *testing.T) {
-	h := newHarness(t)
 	h.answer(false)
 	h.run("config", "reset").expect(t, 0)
-	if h.readConfig() != testConfig {
-		t.Fatal("config changed after declining")
+	if h.prompts[0] != "Upgrade valkey (a backup is made first)? (Y/n): " {
+		t.Errorf("prompt = %q", h.prompts[0])
 	}
-	if _, err := os.Stat(h.cfgPath + ".bak"); err == nil {
-		t.Fatal("backup written after declining")
+	h.answer(true)
+	res := h.run("config", "reset").ok(t)
+	res.contains(t, "Backup: ", "Upgraded 'valkey'", "Skipped mysql (conflict; restore it with sda config reset mysql)", "Skipped qdrant (modified")
+	want, _ := testCatalog().ReadFile("valkey", "compose.yaml")
+	if h.readFile(h.svcFile("valkey", "compose.yaml")) != string(want) {
+		t.Error("valkey not upgraded")
 	}
+	if got := h.readFile(filepath.Join(h.dir, "backups", "20261205-142233", "services", "valkey", "compose.yaml")); !strings.Contains(got, "valkey/valkey:7") {
+		t.Errorf("backup = %q", got)
+	}
+	h.run("config", "reset", "-y").ok(t).contains(t, "Nothing to upgrade.")
+	h.run("config", "reset", "--json").expect(t, 0) // nothing to do: no prompt
 }
 
-func TestConfigResetRestoresNamedService(t *testing.T) {
+// A file the catalog adds to an untouched service is upgraded in; the same
+// path holding the user's own file is a conflict that reset leaves alone.
+func TestConfigCatalogAddsFile(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("config", "reset", "postgres", "-y", "--json")
-	res.expect(t, 0)
-	out := decodeJSON[map[string]any](t, res.stdout)
-	if !reflect.DeepEqual(out["restored"], []any{"postgres"}) || !reflect.DeepEqual(out["added"], []any{}) {
-		t.Fatalf("json = %v", out)
-	}
-
-	cfg, _, err := parseConfig([]byte(h.readConfig()))
-	if err != nil {
+	store := catalogEnv(t, h)
+	delete(store.Manifest.Services["mongodb"].Files, "sda.yaml")
+	if err := os.Remove(h.svcFile("mongodb", "sda.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	names := cfg.GetAllServiceNames()
-	if !reflect.DeepEqual(names, []string{"postgres", "redis", "dagu"}) {
-		t.Fatalf("services = %v (order and others must be kept)", names)
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
 	}
-	if v := cfg.GetServiceByName("postgres").Version; v != "latest" {
-		t.Fatalf("postgres version = %q, want default", v)
+	h.run("config", "diff", "mongodb").ok(t).contains(t, "outdated   mongodb", "sda.yaml (new in catalog)")
+
+	writeFile(t, h.svcFile("mongodb", "sda.yaml"), "name: mine\n")
+	h.run("config", "diff", "mongodb").ok(t).contains(t, "conflict   mongodb", "sda.yaml (changed by you and in catalog)")
+	h.run("config", "reset", "-y").ok(t).contains(t, "Skipped mongodb (conflict")
+	if h.readFile(h.svcFile("mongodb", "sda.yaml")) != "name: mine\n" {
+		t.Error("reset overwrote the user's file")
+	}
+
+	if err := os.Remove(h.svcFile("mongodb", "sda.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	h.run("config", "reset", "-y").ok(t).contains(t, "Upgraded 'mongodb'")
+	want, _ := testCatalog().ReadFile("mongodb", "sda.yaml")
+	if h.readFile(h.svcFile("mongodb", "sda.yaml")) != string(want) {
+		t.Error("new catalog file not added by the upgrade")
 	}
 }
 
-func TestConfigResetRejectsUnknownService(t *testing.T) {
+// Installing only (new / removed services) overwrites nothing: no backup
+// folder, no Backup line, no backup promised in the prompt.
+func TestConfigResetInstallOnlyMakesNoBackup(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("config", "reset", "dagu", "-y")
-	res.expect(t, 1)
-	if !strings.Contains(res.stderr, "not a default service") || h.readConfig() != testConfig {
-		t.Fatalf("stderr = %q", res.stderr)
+	catalogEnv(t, h)
+	h.answer(true)
+	res := h.run("config", "reset", "cassandra").ok(t)
+	res.contains(t, "Installed 'cassandra' from the catalog")
+	if strings.Contains(res.stdout, "Backup:") {
+		t.Errorf("stdout = %q", res.stdout)
 	}
-	h.run("config", "reset", "postgres", "--all", "-y").expect(t, 1)
+	if len(h.prompts) != 1 || strings.Contains(h.prompts[0], "backup") {
+		t.Errorf("prompts = %q", h.prompts)
+	}
+	if _, err := os.Stat(filepath.Join(h.dir, "backups")); !os.IsNotExist(err) {
+		t.Errorf("backups/ created: %v", err)
+	}
+	doc := decodeJSON[resetResult](t, h.run("config", "reset", "mariadb", "-y", "--json").ok(t).stdout)
+	if doc.Backup != "" || !slices.Contains(doc.Installed, "mariadb") {
+		t.Errorf("doc = %+v", doc)
+	}
+}
+
+func TestConfigResetServices(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h)
+	res := h.run("config", "reset", "qdrant", "mysql", "cassandra", "-y", "--include-local").ok(t)
+	res.contains(t, "Restored 'qdrant' from the catalog", "Restored 'mysql'", "Installed 'cassandra' from the catalog")
+	for _, f := range []string{h.svcFile("qdrant", "override.env"), h.svcFile("mysql", "init.sql")} {
+		if _, err := os.Stat(f); err == nil {
+			t.Errorf("%s still exists", f)
+		}
+	}
+	if h.readFile(h.svcFile("qdrant", "notes.txt")) != "extra" {
+		t.Error("extra files must be kept")
+	}
+	if _, err := os.Stat(h.svcFile("cassandra", "compose.yaml")); err != nil {
+		t.Error("cassandra not installed")
+	}
+	entries := decodeJSON[[]diffEntry](t, h.run("config", "diff", "qdrant", "mysql", "cassandra", "--json").ok(t).stdout)
+	for _, e := range entries {
+		if e.State != "current" {
+			t.Errorf("%s is %s after reset", e.Name, e.State)
+		}
+	}
+	h.run("config", "reset", "stack", "-y").expect(t, 1).errContains(t, "not in the catalog")
+	h.run("config", "reset", "nope", "-y").expect(t, 1).errContains(t, "Unknown service 'nope'")
+	h.run("config", "reset", "qdrant", "--json").expect(t, 1).contains(t, "--json requires -y")
+	h.run("config", "reset", "qdrant", "--all").expect(t, 1)
 }
 
 func TestConfigResetAll(t *testing.T) {
 	h := newHarness(t)
-	h.run("config", "reset", "--all", "-y").expect(t, 0)
-	if h.readConfig() != string(defaultCfgFile) {
-		t.Fatal("config is not the embedded default")
+	catalogEnv(t, h)
+	writeFile(t, h.cfgPath, testGlobal+"# custom\n")
+	res := h.run("config", "reset", "--all", "-y", "--json").ok(t)
+	doc := decodeJSON[resetResult](t, res.stdout)
+	if !doc.Global || !slices.Contains(doc.Restored, "postgres") || !slices.Contains(doc.Restored, "valkey") || slices.Contains(doc.Restored, "stack") {
+		t.Errorf("doc = %+v", doc)
 	}
-}
-
-func TestConfigResetJSONRequiresYes(t *testing.T) {
-	h := newHarness(t)
-	h.run("config", "reset", "--json").expect(t, 1)
-	if h.readConfig() != testConfig {
-		t.Fatal("config changed without -y in JSON mode")
+	var skipped []string
+	for _, s := range doc.Skipped {
+		skipped = append(skipped, s.Name)
 	}
-}
-
-func TestMergeDefaultsIntoEmptyServicesMatchesDefaults(t *testing.T) {
-	out, added, _, err := mergeDefaults([]byte("defaultNetwork: simple-docker-apps\ndefaultPassword: Start123++\nprefix: sda\nservices:\n"), defaultCfgFile, nil)
-	if err != nil {
-		t.Fatal(err)
+	if !slices.Contains(skipped, "cassandra") || !slices.Contains(skipped, "mariadb") {
+		t.Errorf("skipped = %v", skipped)
 	}
-	got, _, err := parseConfig(out)
-	if err != nil {
-		t.Fatal(err)
+	if h.readFile(h.cfgPath) != string(catalog.DefaultGlobal()) {
+		t.Error("global sda.yaml not reset")
 	}
-	want, err := defaultConfig()
-	if err != nil {
-		t.Fatal(err)
+	if got := h.readFile(filepath.Join(doc.Backup, "sda.yaml")); !strings.Contains(got, "# custom") {
+		t.Errorf("global backup = %q", got)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatal("merging every default into an empty list does not reproduce the defaults")
-	}
-	if len(added) != len(want.Services) {
-		t.Fatalf("added %d services, want %d", len(added), len(want.Services))
-	}
-}
-
-func TestMergeDefaultsKeepsCRLF(t *testing.T) {
-	out, _, _, err := mergeDefaults([]byte("prefix: sda\r\nservices: []\r\n"), defaultCfgFile, []string{"redis"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(string(out), "\n") != strings.Count(string(out), "\r\n") {
-		t.Fatal("line endings were not kept as CRLF")
+	if h.readFile(h.svcFile("stack", "compose.yaml")) != stackCompose {
+		t.Error("custom service touched")
 	}
 }

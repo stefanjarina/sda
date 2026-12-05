@@ -1,0 +1,13 @@
+# SurrealDB: Multi-model database.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  surrealdb:
+    image: surrealdb/surrealdb:${SDA_VERSION:-latest}
+    command: ["start", "--user", "root", "--pass", "${SDA_PASSWORD:-Start123++}", "memory"]
+    ports:
+      - "${SDA_PORT_8000:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "/surreal", "is-ready", "--endpoint", "http://localhost:8000"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

@@ -1,0 +1,7 @@
+name: Clickhouse
+description: Column-oriented analytics database
+category: analytics
+connect:
+  - cli: clickhouse-client --password '{{.PASSWORD}}'
+endpoints:
+  - url: 'clickhouse://default:{{.PASSWORD}}@{{.HOST}}:{{port 9000}}'

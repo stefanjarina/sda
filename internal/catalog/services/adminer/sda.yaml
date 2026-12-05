@@ -1,0 +1,7 @@
+name: Adminer
+description: Web UI for SQL databases
+category: tools
+connect:
+  - web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8080}}'

@@ -1,0 +1,53 @@
+{
+  "name": "sda-postgres",
+  "networks": {
+    "default": {
+      "name": "sda-postgres_default"
+    },
+    "sda": {
+      "external": true,
+      "name": "simple-docker-apps"
+    }
+  },
+  "services": {
+    "postgres": {
+      "environment": {
+        "POSTGRES_PASSWORD": "${SDA_PASSWORD:-Start123++}"
+      },
+      "healthcheck": {
+        "interval": "2s",
+        "retries": 30,
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U postgres"
+        ],
+        "timeout": "5s"
+      },
+      "image": "postgres:${SDA_VERSION:-latest}",
+      "networks": {
+        "default": {},
+        "sda": {
+          "aliases": [
+            "postgres"
+          ]
+        }
+      },
+      "ports": [
+        "${SDA_PORT_5432:-5432}:5432"
+      ],
+      "volumes": [
+        {
+          "source": "data",
+          "target": "/var/lib/postgresql",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "data": {
+      "name": "sda-postgres_data"
+    }
+  }
+}

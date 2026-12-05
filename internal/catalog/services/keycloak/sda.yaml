@@ -1,0 +1,7 @@
+name: Keycloak
+description: Identity and access management (dev mode)
+category: tools
+connect:
+  - web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'http://{{.HOST}}:{{port 8080}}'

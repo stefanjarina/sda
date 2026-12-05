@@ -1,0 +1,20 @@
+# Ravendb: Document database.
+# No healthcheck here: the image declares its own.
+services:
+  ravendb:
+    image: ravendb/ravendb:${SDA_VERSION:-latest}
+    environment:
+      RAVEN_ARGS: "--log-to-console"
+      RAVEN_Setup_Mode: None
+      RAVEN_License_Eula_Accepted: "true"
+      RAVEN_Security_UnsecuredAccessAllowed: PrivateNetwork
+    ports:
+      - "${SDA_PORT_8080:-8080}:8080"
+      - "${SDA_PORT_38888:-38888}:38888"
+    volumes:
+      - data:/var/lib/ravendb/data
+      - config:/etc/ravendb
+
+volumes:
+  data:
+  config:

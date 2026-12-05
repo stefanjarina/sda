@@ -1,0 +1,16 @@
+# Cassandra: Wide-column database.
+services:
+  cassandra:
+    image: cassandra:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_9042:-9042}:9042"
+    volumes:
+      - data:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "describe keyspaces"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

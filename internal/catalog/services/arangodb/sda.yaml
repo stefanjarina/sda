@@ -1,0 +1,8 @@
+name: ArangoDB
+description: Multi-model graph and document database
+category: graph
+connect:
+  - cli: arangosh --server.password '{{.PASSWORD}}'
+    web: 'http://{{.HOST}}:{{port 8529}}'
+endpoints:
+  - url: 'http://root:{{.PASSWORD}}@{{.HOST}}:{{port 8529}}'

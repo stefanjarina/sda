@@ -1,0 +1,48 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-logs - Show the logs of a service
+
+
+.SH SYNOPSIS
+\fBsda logs  [member] [flags]\fP
+
+
+.SH DESCRIPTION
+Show the logs of a service (docker compose logs): every member, prefixed with
+its name, or only the given member. The output is a raw stream, also with --json.
+
+
+.SH OPTIONS
+\fB-f\fP, \fB--follow\fP[=false]
+	Follow log output
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for logs
+
+.PP
+\fB--tail\fP=100
+	Number of lines to show from the end of the logs (-1 = all)
+
+.PP
+\fB--timestamps\fP[=false]
+	Show timestamps
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

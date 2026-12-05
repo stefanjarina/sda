@@ -7,7 +7,6 @@
 .act/
 _dev/
 publish/
-docs/
 sda
 sda.exe
 
@@ -241,3 +240,6 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+
+# Catalog services ship upstream .env files
+!internal/catalog/services/**/.env

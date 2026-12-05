@@ -1,0 +1,53 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-config-edit - Open the global sda.yaml or a service's files in $VISUAL / $EDITOR
+
+
+.SH SYNOPSIS
+\fBsda config edit [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Open a config file in $VISUAL, $EDITOR, or a platform default (notepad on
+Windows, vi elsewhere), then validate what was edited.
+
+.PP
+sda config edit                    the global sda.yaml
+  sda config edit           services//compose.yaml
+  sda config edit  --meta   services//sda.yaml
+  sda config edit  --env    services//override.env
+
+.PP
+A catalog service that is not installed is installed first.
+
+
+.SH OPTIONS
+\fB--env\fP[=false]
+	Edit the service's override.env (saved variables), created if absent
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for edit
+
+.PP
+\fB--meta\fP[=false]
+	Edit the service's sda.yaml (metadata), created if absent
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-config(1)\fP

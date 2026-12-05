@@ -1,0 +1,5 @@
+# sda global settings. Services live in services/<name>/ next to this file.
+prefix: sda                         # compose project name prefix: <prefix>-<service>
+defaultNetwork: simple-docker-apps  # shared network the entry members of every service join
+defaultPassword: Start123++         # injected as SDA_PASSWORD unless a service overrides it
+portConflict: fail                  # host port already taken: fail | increment | random

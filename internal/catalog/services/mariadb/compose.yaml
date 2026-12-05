@@ -1,0 +1,18 @@
+# MariaDB: Relational database, MySQL fork.
+services:
+  mariadb:
+    image: mariadb:${SDA_VERSION:-latest}
+    environment:
+      MARIADB_ROOT_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_3306:-3306}:3306"
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

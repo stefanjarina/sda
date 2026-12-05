@@ -1,0 +1,49 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-start - Start a created service, changing nothing
+
+
+.SH SYNOPSIS
+\fBsda start [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Start the containers of a service that already exists (docker compose start).
+Nothing is created or recreated: use 'sda up' to create a service or apply
+config changes.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Start every created service
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for start
+
+.PP
+\fB--running\fP[=false]
+	Start every running service
+
+.PP
+\fB--stopped\fP[=false]
+	Start every stopped service
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

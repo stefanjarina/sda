@@ -1,0 +1,13 @@
+# Adminer: Web UI for SQL databases.
+# One web UI for every SQL database on the sda network: use the service name (postgres, mysql,
+# ...) as the server.
+services:
+  adminer:
+    image: adminer:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_8080:-8888}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

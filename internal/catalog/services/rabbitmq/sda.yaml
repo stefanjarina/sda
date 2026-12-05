@@ -1,0 +1,7 @@
+name: RabbitMQ
+description: Message broker with management UI
+category: messaging
+connect:
+  - web: 'http://{{.HOST}}:{{port 15672}}'
+endpoints:
+  - url: 'amqp://admin:{{.PASSWORD}}@{{.HOST}}:{{port 5672}}'

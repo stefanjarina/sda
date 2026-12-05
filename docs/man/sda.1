@@ -1,0 +1,35 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda - Simple Docker Apps
+
+
+.SH SYNOPSIS
+\fBsda [flags]\fP
+
+
+.SH DESCRIPTION
+Simple Docker Apps: local development services (databases, caches, queues,
+tools) as Docker Compose stacks, one folder per service in the config directory.
+
+
+.SH OPTIONS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for sda
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-config(1)\fP, \fBsda-connect(1)\fP, \fBsda-eject(1)\fP, \fBsda-exec(1)\fP, \fBsda-forward(1)\fP, \fBsda-logs(1)\fP, \fBsda-ls(1)\fP, \fBsda-open(1)\fP, \fBsda-restart(1)\fP, \fBsda-rm(1)\fP, \fBsda-show(1)\fP, \fBsda-start(1)\fP, \fBsda-stop(1)\fP, \fBsda-up(1)\fP, \fBsda-update(1)\fP, \fBsda-url(1)\fP

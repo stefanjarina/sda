@@ -1,0 +1,99 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-up - Create and start a service, or apply config changes to it
+
+
+.SH SYNOPSIS
+\fBsda up [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Bring a service to "running" from any state (docker compose up --wait):
+create it if needed, start what is stopped and recreate only the members whose
+image or config changed. Safe to run repeatedly. A catalog service that is not
+installed yet is installed first.
+
+.PP
+--port, --env, --network, --password and --version are saved in the service's
+override.env, so later commands (and a later 'up --recreate') reuse them. Drop
+them with 'sda config edit  --env'.
+
+.PP
+Without a service, lists the installed services (like 'sda ls -a').
+
+
+.SH OPTIONS
+\fB-e\fP, \fB--env\fP=[]
+	Set a compose variable KEY=VALUE in override.env (repeatable). It reaches a container only if the compose file references ${KEY}
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for up
+
+.PP
+\fB-n\fP, \fB--network\fP=""
+	Shared network to join (saved as SDA_NETWORK)
+
+.PP
+\fB--no-start\fP[=false]
+	Create (or update) the containers without starting them
+
+.PP
+\fB--no-wait\fP[=false]
+	Do not wait for healthchecks / the running state
+
+.PP
+\fB-p\fP, \fB--password\fP=""
+	Password (saved as SDA_PASSWORD)
+
+.PP
+\fB--port\fP=[]
+	Publish a container port on another host port: [IP:]HOST:CONTAINER@member
+\[la]repeatable\[ra]
+
+.PP
+\fB--pull\fP[=false]
+	Pull the images first
+
+.PP
+\fB--random-port\fP[=false]
+	Publish clashing host ports on random free ports (portConflict: random for this run)
+
+.PP
+\fB--recreate\fP[=false]
+	Recreate every container even if nothing changed
+
+.PP
+\fB--version\fP=""
+	Image tag (saved as SDA_VERSION)
+
+.PP
+\fB--volumes\fP[=false]
+	With --recreate: delete the service's volumes first (data is lost)
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH EXAMPLE
+.EX
+  sda up postgres
+  sda up postgres --port 5433:5432 --password secret
+  sda up postgres --recreate --volumes -y   # start over with empty data
+.EE
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

@@ -1,0 +1,57 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-config-reset - Upgrade or restore service folders from the catalog
+
+
+.SH SYNOPSIS
+\fBsda config reset [service...] [flags]\fP
+
+
+.SH DESCRIPTION
+Write catalog files into service folders. The affected folders are copied to
+backups// first.
+
+.PP
+sda config reset               upgrade every outdated service (untouched by you);
+                                 modified and conflicting ones are only listed
+  sda config reset \&...  restore these services from the catalog (installs
+                                 new / removed ones); extra and local files stay
+  sda config reset --all         restore every installed catalog service and the
+                                 global sda.yaml
+
+.PP
+--include-local also deletes override.env and compose.override.yaml of the
+affected services. Running services keep running: apply the new files with
+\&'sda update \&' or 'sda up \&'.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Restore every installed catalog service and the global sda.yaml
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for reset
+
+.PP
+\fB--include-local\fP[=false]
+	Also delete override.env and compose.override.yaml of the affected services
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda-config(1)\fP

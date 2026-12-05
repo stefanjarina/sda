@@ -1,0 +1,8 @@
+name: CockroachDB
+description: Distributed SQL database (single node, insecure)
+category: sql
+connect:
+  - cli: ./cockroach sql --insecure
+    web: 'http://{{.HOST}}:{{port 8080}}'
+endpoints:
+  - url: 'postgresql://root@{{.HOST}}:{{port 26257}}/defaultdb?sslmode=disable'

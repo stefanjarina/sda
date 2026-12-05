@@ -1,0 +1,18 @@
+# MySQL: Relational database.
+services:
+  mysql:
+    image: mysql:${SDA_VERSION:-latest}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_3306:-3306}:3306"
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

@@ -1,0 +1,12 @@
+# Redis: In-memory key-value store.
+# In-memory only (no volume): data is gone when the container is removed.
+services:
+  redis:
+    image: redis:${SDA_VERSION:-latest}
+    ports:
+      - "${SDA_PORT_6379:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

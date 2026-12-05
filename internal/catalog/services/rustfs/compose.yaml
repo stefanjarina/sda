@@ -1,0 +1,21 @@
+# RustFS (S3): S3-compatible object storage.
+services:
+  rustfs:
+    image: rustfs/rustfs:${SDA_VERSION:-latest}
+    environment:
+      RUSTFS_ACCESS_KEY: admin
+      RUSTFS_SECRET_KEY: ${SDA_PASSWORD:-Start123++}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "${SDA_PORT_9000:-9000}:9000"
+      - "${SDA_PORT_9001:-9001}:9001"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

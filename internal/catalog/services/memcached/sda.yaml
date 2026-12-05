@@ -1,0 +1,5 @@
+name: Memcached
+description: In-memory cache
+category: cache
+endpoints:
+  - url: '{{.HOST}}:{{port 11211}}'

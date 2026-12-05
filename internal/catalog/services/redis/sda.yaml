@@ -1,0 +1,7 @@
+name: Redis
+description: In-memory key-value store
+category: cache
+connect:
+  - cli: redis-cli
+endpoints:
+  - url: 'redis://{{.HOST}}:{{port 6379}}'

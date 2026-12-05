@@ -1,0 +1,5 @@
+    NAME       STATE     CONTAINERS   PORTS       IMAGE             DESCRIPTION
+◐   stack      partial   2/3          8080→80     web:latest        Web, API and database
+●   postgres   running   1/1          5432→5432   postgres:latest   Relational database
+✗   redis      stopped   0/1                      redis:latest
+6 new services in the catalog (sda ls --catalog)

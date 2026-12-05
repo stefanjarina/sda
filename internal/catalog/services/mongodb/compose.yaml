@@ -1,0 +1,19 @@
+# MongoDB: Document database.
+services:
+  mongodb:
+    image: mongo:${SDA_VERSION:-latest}
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_27017:-27017}:27017"
+    volumes:
+      - data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

@@ -1,0 +1,23 @@
+# RabbitMQ: Message broker with management UI.
+# hostname keeps the RabbitMQ node name (rabbit@rabbitmq) stable, so the data volume is still
+# found after the container is recreated.
+services:
+  rabbitmq:
+    image: rabbitmq:${SDA_VERSION:-management}
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: ${SDA_PASSWORD:-Start123++}
+    ports:
+      - "${SDA_PORT_5672:-5672}:5672"
+      - "${SDA_PORT_15672:-15672}:15672"
+    volumes:
+      - data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+volumes:
+  data:

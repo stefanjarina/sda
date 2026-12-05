@@ -1,0 +1,7 @@
+name: SurrealDB
+description: Multi-model database
+category: document
+connect:
+  - cli: /surreal sql -e http://localhost:8000 -u root -p '{{.PASSWORD}}' --pretty
+endpoints:
+  - url: 'ws://{{.HOST}}:{{port 8000}}'

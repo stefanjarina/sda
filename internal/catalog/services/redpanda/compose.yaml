@@ -1,0 +1,20 @@
+# Redpanda: Kafka-compatible streaming platform.
+# Two Kafka listeners: redpanda:9092 for containers on the sda network, localhost:19092 for the
+# host.
+services:
+  redpanda:
+    image: redpandadata/redpanda:${SDA_VERSION:-latest}
+    command: ["redpanda", "start", "--mode", "dev-container", "--smp", "1", "--kafka-addr", "internal://0.0.0.0:9092,external://0.0.0.0:19092", "--advertise-kafka-addr", "internal://redpanda:9092,external://localhost:19092"]
+    ports:
+      - "${SDA_PORT_19092:-19092}:19092"
+      - "${SDA_PORT_9644:-9644}:9644"
+    volumes:
+      - data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  data:

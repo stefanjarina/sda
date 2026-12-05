@@ -17,6 +17,10 @@ func main() {
 
 	// Get root command from main application
 	rootCmd := cmd.GetRootCommand()
+	// docs/ is committed: no "Auto generated ... on <date>" footer, so
+	// regenerating unchanged commands changes no file. (Man page headers keep
+	// the month; set SOURCE_DATE_EPOCH to pin it.)
+	rootCmd.DisableAutoGenTag = true
 
 	// Create docs directory
 	if err := os.MkdirAll(*outputDir, 0755); err != nil {
@@ -30,6 +34,7 @@ func main() {
 		fmt.Printf("Error creating markdown directory: %v\n", err)
 		os.Exit(1)
 	}
+	removeStale(markdownDir, "*.md")
 	if err := doc.GenMarkdownTree(rootCmd, markdownDir); err != nil {
 		fmt.Printf("Error generating markdown: %v\n", err)
 		os.Exit(1)
@@ -45,6 +50,7 @@ func main() {
 		Title:   "SDA",
 		Section: "1",
 	}
+	removeStale(manDir, "*.1")
 	if err := doc.GenManTree(rootCmd, header, manDir); err != nil {
 		fmt.Printf("Error generating man pages: %v\n", err)
 		os.Exit(1)
@@ -53,4 +59,13 @@ func main() {
 	fmt.Println("✓ Documentation generated successfully")
 	fmt.Printf("  - CLI reference: %s\n", markdownDir)
 	fmt.Printf("  - Man pages: %s\n", manDir)
+}
+
+// removeStale deletes previously generated pages, so a removed command does
+// not leave its page behind.
+func removeStale(dir, pattern string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+	for _, m := range matches {
+		_ = os.Remove(m)
+	}
 }

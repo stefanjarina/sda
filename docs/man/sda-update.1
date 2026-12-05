@@ -1,0 +1,49 @@
+.nh
+.TH "SDA" "1" "Dec 2026" "" ""
+
+.SH NAME
+sda-update - Pull the latest images and recreate what changed, keeping data
+
+
+.SH SYNOPSIS
+\fBsda update [service] [flags]\fP
+
+
+.SH DESCRIPTION
+Pull the images of a service (docker compose pull), then recreate only the
+members whose image or config changed. A running service keeps running
+(compose up --wait); a stopped one stays stopped (compose create). Volumes are
+kept.
+
+.PP
+Changing the password or network needs 'sda up --recreate --password/--network'.
+
+
+.SH OPTIONS
+\fB--all\fP[=false]
+	Update every created service
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for update
+
+.PP
+\fB--running\fP[=false]
+	Update every running service
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--config\fP=""
+	global config file; its directory is the config directory (default $HOME/.config/sda/sda.yaml)
+
+.PP
+\fB--json\fP[=false]
+	output as json
+
+.PP
+\fB-y\fP, \fB--yes\fP[=false]
+	answer yes to all questions
+
+
+.SH SEE ALSO
+\fBsda(1)\fP

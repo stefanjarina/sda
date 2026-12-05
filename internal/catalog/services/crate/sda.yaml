@@ -1,0 +1,8 @@
+name: Crate
+description: Distributed SQL database for time series and search
+category: sql
+connect:
+  - cli: crash
+    web: 'http://{{.HOST}}:{{port 4200}}'
+endpoints:
+  - url: 'postgresql://crate@{{.HOST}}:{{port 5432}}/doc'

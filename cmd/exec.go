@@ -6,11 +6,12 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
-	"github.com/stefanjarina/sda/internal/docker"
+
+	"github.com/stefanjarina/sda/internal/compose"
 )
 
 // stdioIsTerminal reports whether stdin and stdout are both terminals, i.e.
-// whether `docker exec` should allocate a pseudo-TTY. Tests replace it.
+// whether `docker compose exec` may allocate a pseudo-TTY. Tests replace it.
 var stdioIsTerminal = func() bool {
 	isTerm := func(f *os.File) bool {
 		return isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd())
@@ -20,62 +21,61 @@ var stdioIsTerminal = func() bool {
 
 func newExecCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "exec [service] -- [command...]",
+		Use:   "exec <service> [member] -- <command...>",
 		Short: "Run a command inside a running service container",
-		Long: `Run an ad-hoc command inside a running service container, without looking up
-its prefixed container name. Put the command after '--' so its flags are not
-read as sda flags. A TTY is allocated only when stdin and stdout are terminals,
-so input can be piped in. sda exits with the command's exit code.`,
+		Long: `Run an ad-hoc command inside a running member of a service (default: its
+primary member). Put the command after '--' so its flags are not read as sda
+flags. A TTY is allocated only when stdin and stdout are terminals, so input
+can be piped in. sda exits with the command's exit code.`,
 		Example: `  sda exec postgres -- psql -U postgres -c '\l'
   sda exec redis -- redis-cli ping
-  sda exec postgres -- psql -U postgres < dump.sql`,
+  sda exec supabase db -- psql -U postgres < dump.sql`,
 		Args: execArgs,
 		RunE: runExec,
 	}
 }
 
 func execArgs(cmd *cobra.Command, args []string) error {
-	if dash := cmd.ArgsLenAtDash(); dash > 1 {
-		return fmt.Errorf("expected exactly one service before '--', got %d", dash)
+	dash := cmd.ArgsLenAtDash()
+	if dash < 0 {
+		return fmt.Errorf("put the command after '--' (sda exec <service> [member] -- <command...>)")
 	}
-	if len(args) == 0 {
-		return fmt.Errorf("requires a service and a command (sda exec <service> -- <command...>)")
+	if dash == 0 || dash > 2 {
+		return fmt.Errorf("expected a service and an optional member before '--', got %d arguments", dash)
 	}
-	if len(args) < 2 {
+	if len(args) == dash {
 		return fmt.Errorf("requires a command to run (sda exec %s -- <command...>)", args[0])
 	}
 	return nil
 }
 
 func runExec(cmd *cobra.Command, args []string) error {
-	name, command := args[0], args[1:]
-
-	service, err := lookupConfiguredService(name)
+	dash := cmd.ArgsLenAtDash()
+	name, command := args[0], args[dash:]
+	e, p, err := prepareService(name, nil)
 	if err != nil {
 		return err
 	}
-	if service.IsComposeService() {
-		return fmt.Errorf("Service '%s' is a compose service. Exec is not yet supported for compose services", name)
+	member := ""
+	if dash == 2 {
+		member = args[1]
 	}
-
-	client, err := newDockerClient()
+	if member, err = requireMember(p, member); err != nil {
+		return err
+	}
+	st, err := e.StackOf(name)
 	if err != nil {
 		return err
 	}
-	info, found, err := client.Find(name)
-	if err != nil {
-		return fmt.Errorf("Failed to check if service '%s' exists: %v", name, err)
+	if !st.MemberRunning(member) {
+		if !st.IsRunning() {
+			return notRunningError(name)
+		}
+		return fmt.Errorf("%s/%s is not running (sda up %s)", name, member, name)
 	}
-	if !found {
-		return fmt.Errorf("Service '%s' not found", name)
-	}
-	if info.State != "running" {
-		return fmt.Errorf("Service '%s' is not running (start it with 'sda start %s')", name, name)
-	}
-
-	if err := client.Exec(name, command, stdioIsTerminal()); err != nil {
+	if err := e.Exec(p, member, command, stdioIsTerminal()); err != nil {
 		// The command ran and its output was shown: pass its status through.
-		if code, ok := docker.ExitCode(err); ok {
+		if code, ok := compose.ExitCode(err); ok {
 			return exitCodeError{code: code}
 		}
 		return fmt.Errorf("Failed to exec in service '%s': %v", name, err)
