@@ -96,36 +96,115 @@ sda connect ravendb --web
 
 ## Supported Services
 
-| name            | Website                                                              | Docker HUB                                                      |
-|-----------------|----------------------------------------------------------------------|-----------------------------------------------------------------|
-| mssql           | [MS SQL](https://www.microsoft.com/en-us/sql-server/sql-server-2019) | [Docker HUB](https://hub.docker.com/_/microsoft-mssql-server)   |
-| postgres        | [Postgres](https://www.postgresql.org/)                              | [Docker HUB](https://hub.docker.com/_/postgres)                 |
-| mariadb         | [Mariadb](https://mariadb.org/)                                      | [Docker HUB](https://hub.docker.com/_/mariadb)                  |
-| mysql           | [MySQL](https://www.mysql.com/)                                      | [Docker HUB](https://hub.docker.com/_/mysql)                    |
-| mongodb         | [Mongodb](https://www.mongodb.com/)                                  | [Docker HUB](https://hub.docker.com/_/mongo)                    |
-| redis           | [Redis](https://redis.io/)                                           | [Docker HUB](https://hub.docker.com/_/redis)                    |
-| redispersistent | [Redis](https://redis.io/)                                           | [Docker HUB](https://hub.docker.com/_/redis)                    |
-| cassandra       | [Cassandra](http://cassandra.apache.org/)                            | [Docker HUB](https://hub.docker.com/_/cassandra)                |
-| ravendb         | [Ravendb](https://ravendb.net/)                                      | [Docker HUB](https://hub.docker.com/r/ravendb/ravendb)          |
-| clickhouse      | [Clickhouse](https://clickhouse.com/)                                | [Docker HUB](https://hub.docker.com/r/clickhouse/clickhouse-server) |
-| dremio          | [Dremio](https://www.dremio.com/)                                    | [Docker HUB](https://hub.docker.com/r/dremio/dremio-oss)        |
-| dynamodb        | [Dynamodb](https://aws.amazon.com/dynamodb/)                         | [Docker HUB](https://hub.docker.com/r/amazon/dynamodb-local/)   |
-| elasticsearch   | [Elasticsearch](https://www.elastic.co/)                             | [Docker HUB](https://hub.docker.com/_/elasticsearch)            |
-| solr            | [Solr](https://lucene.apache.org/solr/)                              | [Docker HUB](https://hub.docker.com/_/solr)                     |
-| neo4j           | [Neo4j](https://neo4j.com/)                                          | [Docker HUB](https://hub.docker.com/_/neo4j)                    |
-| orientdb        | [OrientDB](https://orientdb.com/)                                    | [Docker HUB](https://hub.docker.com/_/orientdb)                 |
-| arangodb        | [ArangoDB](https://www.arangodb.com/)                                | [Docker HUB](https://hub.docker.com/_/arangodb)                 |
-| rethinkdb       | [RethinkDB](https://rethinkdb.com/)                                  | [Docker HUB](https://hub.docker.com/_/rethinkdb)                |
-| presto          | [Presto](https://prestodb.io/)                                       | [Docker HUB](https://hub.docker.com/r/starburstdata/presto)     |
-| scylladb        | [ScyllaDB](https://www.scylladb.com/)                                | [Docker HUB](https://hub.docker.com/r/scylladb/scylla)          |
-| firebird        | [Firebird](https://firebirdsql.org/)                                 | [Docker HUB](https://hub.docker.com/r/jacobalberty/firebird)    |
-| vertica         | [Vertica](https://www.vertica.com/)                                  | [Docker HUB](https://hub.docker.com/r/jbfavre/vertica)          |
-| crate           | [Crate](https://crate.io/)                                           | [Docker HUB](https://hub.docker.com/_/crate)                     |
-| couchbase       | [Couchbase](https://www.couchbase.com/)                              | [Docker HUB](https://hub.docker.com/_/couchbase)                |
-| marklogic       | [MarkLogic Server](https://www.progress.com/marklogic)               | [Docker HUB](https://hub.docker.com/r/marklogicdb/marklogic-db) |
-| surrealdb       | [SurrealDB](https://surrealdb.com/)                                  | [Docker HUB](https://hub.docker.com/r/surrealdb/surrealdb)      |
-| aerospike       | [Aerospike](https://aerospike.com/)                                  | [Docker HUB](https://hub.docker.com/_/aerospike)                |
-| portainer       | [Portainer](https://www.portainer.io/)                               | [Docker HUB](https://hub.docker.com/r/portainer/portainer-ce)   |
+### Relational (SQL)
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| mssql | Microsoft SQL Server (Developer edition) | [MS SQL](https://www.microsoft.com/en-us/sql-server) | [Docker HUB](https://hub.docker.com/r/microsoft/mssql-server) |
+| postgres | SQL database | [PostgreSQL](https://www.postgresql.org/) | [Docker HUB](https://hub.docker.com/_/postgres) |
+| pgvector | PostgreSQL with vector similarity search | [pgvector](https://github.com/pgvector/pgvector) | [Docker HUB](https://hub.docker.com/r/pgvector/pgvector) |
+| timescaledb | PostgreSQL with time-series extension | [TimescaleDB](https://www.timescale.com/) | [Docker HUB](https://hub.docker.com/r/timescale/timescaledb) |
+| mariadb | SQL database, MySQL fork | [MariaDB](https://mariadb.org/) | [Docker HUB](https://hub.docker.com/_/mariadb) |
+| mysql | SQL database | [MySQL](https://www.mysql.com/) | [Docker HUB](https://hub.docker.com/_/mysql) |
+| firebird | SQL database | [Firebird](https://firebirdsql.org/) | [Docker HUB](https://hub.docker.com/r/firebirdsql/firebird) |
+| cockroachdb | Distributed SQL database, PostgreSQL wire protocol | [CockroachDB](https://www.cockroachlabs.com/) | [Docker HUB](https://hub.docker.com/r/cockroachdb/cockroach) |
+| crate | Distributed SQL database for search and analytics | [CrateDB](https://cratedb.com/) | [Docker HUB](https://hub.docker.com/_/crate) |
+
+### Analytics / time-series
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| clickhouse | Column-oriented analytics database | [ClickHouse](https://clickhouse.com/) | [Docker HUB](https://hub.docker.com/r/clickhouse/clickhouse-server) |
+| trino | Distributed SQL query engine | [Trino](https://trino.io/) | [Docker HUB](https://hub.docker.com/r/trinodb/trino) |
+| influxdb | Time-series database | [InfluxDB 2](https://www.influxdata.com/) | [Docker HUB](https://hub.docker.com/_/influxdb) |
+
+### Document / multi-model (NoSQL)
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| mongodb | Document database | [MongoDB](https://www.mongodb.com/) | [Docker HUB](https://hub.docker.com/_/mongo) |
+| ravendb | Document database | [RavenDB](https://ravendb.net/) | [Docker HUB](https://hub.docker.com/r/ravendb/ravendb) |
+| couchbase | Document database with key-value cache | [Couchbase](https://www.couchbase.com/) | [Docker HUB](https://hub.docker.com/_/couchbase) |
+| rethinkdb | Realtime document database | [RethinkDB](https://rethinkdb.com/) | [Docker HUB](https://hub.docker.com/_/rethinkdb) |
+| surrealdb | Multi-model database (in-memory) | [SurrealDB](https://surrealdb.com/) | [Docker HUB](https://hub.docker.com/r/surrealdb/surrealdb) |
+| dynamodb | Local AWS DynamoDB emulator | [DynamoDB Local](https://aws.amazon.com/dynamodb/) | [Docker HUB](https://hub.docker.com/r/amazon/dynamodb-local) |
+
+### Wide-column
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| cassandra | Wide-column NoSQL database | [Cassandra](https://cassandra.apache.org/) | [Docker HUB](https://hub.docker.com/_/cassandra) |
+| scylladb | Cassandra-compatible wide-column database | [ScyllaDB](https://www.scylladb.com/) | [Docker HUB](https://hub.docker.com/r/scylladb/scylla) |
+| aerospike | Key-value / wide-column NoSQL database | [Aerospike](https://aerospike.com/) | [Docker HUB](https://hub.docker.com/r/aerospike/aerospike-server) |
+
+### Graph
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| neo4j | Graph database (Cypher) | [Neo4j](https://neo4j.com/) | [Docker HUB](https://hub.docker.com/_/neo4j) |
+| arangodb | Graph, document and key-value database | [ArangoDB](https://arangodb.com/) | [Docker HUB](https://hub.docker.com/_/arangodb) |
+
+### Caches / key-value
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| redis | In-memory key-value store (no persistence) | [Redis](https://redis.io/) | [Docker HUB](https://hub.docker.com/_/redis) |
+| redispersistent | Key-value store persisted to a volume | [Redis (AOF persistence)](https://redis.io/) | [Docker HUB](https://hub.docker.com/_/redis) |
+| valkey | Open-source Redis fork, in-memory key-value store | [Valkey](https://valkey.io/) | [Docker HUB](https://hub.docker.com/r/valkey/valkey) |
+| memcached | In-memory cache | [Memcached](https://memcached.org/) | [Docker HUB](https://hub.docker.com/_/memcached) |
+| etcd | Distributed key-value store | [etcd](https://etcd.io/) | [GCR (see releases)](https://github.com/etcd-io/etcd/releases) |
+
+### Messaging / streaming
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| redpanda | Kafka-compatible event streaming | [Redpanda](https://www.redpanda.com/) | [Docker HUB](https://hub.docker.com/r/redpandadata/redpanda) |
+| rabbitmq | Message broker (AMQP) with management UI | [RabbitMQ](https://www.rabbitmq.com/) | [Docker HUB](https://hub.docker.com/_/rabbitmq) |
+| nats | Messaging system with JetStream | [NATS](https://nats.io/) | [Docker HUB](https://hub.docker.com/_/nats) |
+
+### Object storage
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| rustfs | S3-compatible object storage | [RustFS](https://rustfs.com/) | [Docker HUB](https://hub.docker.com/r/rustfs/rustfs) |
+
+### Search / vector
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| elasticsearch | Full-text search engine | [Elasticsearch](https://www.elastic.co/elasticsearch) | [Docker HUB](https://hub.docker.com/_/elasticsearch) |
+| solr | Full-text search engine | [Solr](https://solr.apache.org/) | [Docker HUB](https://hub.docker.com/_/solr) |
+| meilisearch | Instant search engine | [Meilisearch](https://www.meilisearch.com/) | [Docker HUB](https://hub.docker.com/r/getmeili/meilisearch) |
+| qdrant | Vector database | [Qdrant](https://qdrant.tech/) | [Docker HUB](https://hub.docker.com/r/qdrant/qdrant) |
+
+### Dev utilities
+
+| name | Description | Website | Image |
+|------|-------------|---------|-------|
+| adminer | Web admin UI for SQL databases | [Adminer](https://www.adminer.org/) | [Docker HUB](https://hub.docker.com/_/adminer) |
+| mailpit | SMTP test server with web inbox | [Mailpit](https://mailpit.axllent.org/) | [Docker HUB](https://hub.docker.com/r/axllent/mailpit) |
+| keycloak | Identity provider (OIDC, SAML) | [Keycloak](https://www.keycloak.org/) | [Quay](https://quay.io/repository/keycloak/keycloak) |
+| portainer | Web UI for managing Docker | [Portainer CE](https://www.portainer.io/) | [Docker HUB](https://hub.docker.com/r/portainer/portainer-ce) |
+### Notes
+
+- **Drop-in alternatives share a host port** on purpose, so an app's connection string does not change.
+  Run one at a time: 5432 postgres / pgvector / timescaledb / crate, 3306 mysql / mariadb,
+  6379 redis / redispersistent / valkey, 9042 cassandra / scylladb.
+- **Other port clashes** (move one with `--port` if you run both): 8080 ravendb / rethinkdb,
+  8000 dynamodb / surrealdb, 9000 clickhouse / rustfs.
+- **postgres, pgvector, timescaledb** mount `/var/lib/postgresql`, the layout of Postgres 18+ images.
+  With `--version 17` or older the data lands in an anonymous volume, because those images use
+  `/var/lib/postgresql/data`.
+- **couchbase** needs a one-time cluster setup in the web UI (`sda connect couchbase --web`,
+  http://localhost:8091) before `cbq` works. The Administrator password is chosen there.
+- **influxdb** creates user `admin`, org `sda` and bucket `default` on the first start only.
+  To change the password later, recreate it with `--volumes`.
+- **rustfs** (S3) uses access key `admin` and the service password as secret key.
+- **redpanda** advertises `localhost:19092` to the host and `sda-redpanda:9092` to containers on the
+  sda network. If you change `prefix`, update `--advertise-kafka-addr` in your config.
+- **adminer** reaches every SQL service on the sda network: use the container name
+  (`sda-postgres`, `sda-mysql`, ...) as the server.
+- **portainer** serves HTTPS on https://localhost:9443 with a self-signed certificate.
 
 ## TODO
 
@@ -136,6 +215,3 @@ sda connect ravendb --web
   - [ ] investigate snap
   - [ ] investigate AUR
 
-### TODO for services
-
-- [ ] elasticsearch - fix cli connect command

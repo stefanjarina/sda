@@ -2,6 +2,7 @@ defaultNetwork: simple-docker-apps
 defaultPassword: Start123++
 prefix: sda
 services:
+  # --- SQL ---
   - name: mssql
     outputName: MS SQL
     defaultVersion: latest
@@ -16,7 +17,7 @@ services:
       isPersistent: true
       envVars:
         - ACCEPT_EULA=Y
-        - SA_PASSWORD={{.PASSWORD}}
+        - MSSQL_SA_PASSWORD={{.PASSWORD}}
         - MSSQL_PID=Developer
       additionalDockerArguments:
         - --ulimit nofile=262144:262144
@@ -28,6 +29,9 @@ services:
         - source: '{{.NAME}}-data'
           target: /var/opt/mssql
           isNamed: true
+  # postgres, pgvector and timescaledb mount /var/lib/postgresql, the layout of
+  # Postgres 18+ images. With --version 17 or older the data lands in an
+  # anonymous volume, because those images use /var/lib/postgresql/data.
   - name: postgres
     outputName: PostgreSQL
     defaultVersion: latest
@@ -39,6 +43,52 @@ services:
     webConnectUrl: ''
     docker:
       imageName: postgres
+      isPersistent: true
+      envVars:
+        - POSTGRES_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 5432
+          container: 5432
+      volumes:
+        - source: '{{.NAME}}'
+          target: /var/lib/postgresql
+          isNamed: true
+  - name: pgvector
+    outputName: PostgreSQL + pgvector
+    defaultVersion: pg18
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: pgvector/pgvector
+      isPersistent: true
+      envVars:
+        - POSTGRES_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 5432
+          container: 5432
+      volumes:
+        - source: '{{.NAME}}'
+          target: /var/lib/postgresql
+          isNamed: true
+  - name: timescaledb
+    outputName: TimescaleDB
+    defaultVersion: latest-pg18
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: psql 'postgresql://postgres:{{.PASSWORD}}@localhost:5432'
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: timescale/timescaledb
       isPersistent: true
       envVars:
         - POSTGRES_PASSWORD={{.PASSWORD}}
@@ -97,397 +147,21 @@ services:
         - source: '{{.NAME}}-data'
           target: /var/lib/mysql
           isNamed: true
-  - name: mongodb
-    outputName: MongoDB
-    defaultVersion: latest
-    hasPassword: true
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: mongosh -u admin -p '{{.PASSWORD}}'
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: mongo
-      isPersistent: true
-      envVars:
-        - MONGO_INITDB_ROOT_USERNAME=admin
-        - MONGO_INITDB_ROOT_PASSWORD={{.PASSWORD}}
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 27017
-          container: 27017
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /data/db
-          isNamed: true
-  - name: redis
-    outputName: Redis
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: redis-cli
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: redis
-      isPersistent: false
-      volumes: []
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 6379
-          container: 6379
-  - name: redispersistent
-    outputName: Redis Persistent
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: redis-cli
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: redis
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands:
-        - --appendonly yes
-      portMappings:
-        - host: 6379
-          container: 6379
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /data
-          isNamed: true
-  - name: cassandra
-    outputName: Cassandra
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: cqlsh
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: cassandra
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 9042
-          container: 9042
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /var/lib/cassandra
-          isNamed: true
-  - name: ravendb
-    outputName: Ravendb
-    defaultVersion: ubuntu-latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: ./rvn admin-channel
-    hasWebConnect: true
-    webConnectUrl: http://localhost:8080
-    docker:
-      imageName: ravendb/ravendb
-      isPersistent: true
-      envVars:
-        - RAVEN_ARGS=--log-to-console
-        - RAVEN_Setup_Mode=None
-        - RAVEN_License_Eula_Accepted=true
-        - RAVEN_Security_UnsecuredAccessAllowed=PrivateNetwork
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8080
-          container: 8080
-        - host: 38888
-          container: 38888
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /var/lib/ravendb/data
-          isNamed: true
-        - source: '{{.NAME}}-config'
-          target: /opt/RavenDB/config
-          isNamed: true
-  - name: clickhouse
-    outputName: Clickhouse
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: clickhouse-client
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: clickhouse/clickhouse-server
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments:
-        - --ulimit nofile=262144:262144
-      customAppCommands: []
-      portMappings:
-        - host: 8123
-          container: 8123
-        - host: 9000
-          container: 9000
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /var/lib/clickhouse
-          isNamed: true
-  - name: dremio
-    outputName: Dremio
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: false
-    cliConnectCommand: ''
-    hasWebConnect: true
-    webConnectUrl: http://localhost:9047
-    docker:
-      imageName: dremio/dremio-oss
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 9047
-          container: 9047
-        - host: 31010
-          container: 31010
-        - host: 45678
-          container: 45678
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /opt/dremio/data
-          isNamed: true
-        - source: '{{.NAME}}-config'
-          target: /opt/dremio/conf
-          isNamed: true
-  - name: dynamodb
-    outputName: Dynamodb
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: false
-    cliConnectCommand: ''
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: amazon/dynamodb-local
-      isPersistent: false
-      volumes: []
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8000
-          container: 8000
-  - name: elasticsearch
-    outputName: Elasticsearch
-    defaultVersion: 8.13.4
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: bin/elasticsearch-sql-cli
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: elasticsearch
-      isPersistent: true
-      envVars:
-        - discovery.type=single-node
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 9200
-          container: 9200
-        - host: 9300
-          container: 9300
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /usr/share/elasticsearch/data
-          isNamed: true
-  - name: solr
-    outputName: Solr
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: false
-    cliConnectCommand: ''
-    hasWebConnect: true
-    webConnectUrl: http://localhost:8983/solr/
-    docker:
-      imageName: solr
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8983
-          container: 8983
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /opt/solr/server/solr/mycores
-          isNamed: true
-  - name: neo4j
-    outputName: Neo4j
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: cypher-shell -u neo4j -p neo4j
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: neo4j
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 7474
-          container: 7474
-        - host: 7687
-          container: 7687
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /data
-          isNamed: true
-  - name: orientdb
-    outputName: OrientDB
-    defaultVersion: latest
-    hasPassword: true
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: bin/console.sh
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: orientdb
-      isPersistent: true
-      envVars:
-        - ORIENTDB_ROOT_PASSWORD={{.PASSWORD}}
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 2424
-          container: 2424
-        - host: 2480
-          container: 2480
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /orientdb/databases
-          isNamed: true
-  - name: arangodb
-    outputName: ArangoDB
-    defaultVersion: latest
-    hasPassword: true
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: arangosh --server.password {{.PASSWORD}}
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: arangodb
-      isPersistent: true
-      envVars:
-        - ARANGO_ROOT_PASSWORD={{.PASSWORD}}
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8529
-          container: 8529
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /var/lib/arangodb3
-          isNamed: true
-        - source: '{{.NAME}}-apps'
-          target: /var/lib/arangodb3-apps
-          isNamed: true
-  - name: rethinkdb
-    outputName: RethinkDB
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: false
-    cliConnectCommand: ''
-    hasWebConnect: true
-    webConnectUrl: http://localhost:8080
-    docker:
-      imageName: rethinkdb
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8080
-          container: 8080
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /data
-          isNamed: true
-  - name: presto
-    outputName: Presto
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: false
-    cliConnectCommand: presto-cli
-    hasWebConnect: true
-    webConnectUrl: http://localhost:8080
-    docker:
-      imageName: prestodb/presto
-      isPersistent: false
-      volumes: []
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 8080
-          container: 8080
-  - name: scylladb
-    outputName: ScyllaDB
-    defaultVersion: latest
-    hasPassword: false
-    customPassword: ''
-    hasCliConnect: true
-    cliConnectCommand: cqlsh
-    hasWebConnect: false
-    webConnectUrl: ''
-    docker:
-      imageName: scylladb/scylla
-      isPersistent: true
-      envVars: []
-      additionalDockerArguments: []
-      customAppCommands: []
-      portMappings:
-        - host: 9042
-          container: 9042
-      volumes:
-        - source: '{{.NAME}}-data'
-          target: /var/lib/scylla
-          isNamed: true
   - name: firebird
     outputName: Firebird
     defaultVersion: latest
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: /usr/local/firebird/bin/isql -user sysdba -password {{.PASSWORD}}
+    cliConnectCommand: /opt/firebird/bin/isql -user SYSDBA -password '{{.PASSWORD}}' localhost:/var/lib/firebird/data/sda.fdb
     hasWebConnect: false
     webConnectUrl: ''
     docker:
-      imageName: jacobalberty/firebird
+      imageName: firebirdsql/firebird
       isPersistent: true
       envVars:
-        - ISC_PASSWORD={{.PASSWORD}}
+        - FIREBIRD_ROOT_PASSWORD={{.PASSWORD}}
+        - FIREBIRD_DATABASE=sda.fdb
       additionalDockerArguments: []
       customAppCommands: []
       portMappings:
@@ -495,31 +169,33 @@ services:
           container: 3050
       volumes:
         - source: '{{.NAME}}-data'
-          target: /firebird
+          target: /var/lib/firebird/data
           isNamed: true
-  - name: vertica
-    outputName: Vertica
+  - name: cockroachdb
+    outputName: CockroachDB
     defaultVersion: latest
     hasPassword: false
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: /opt/vertica/bin/vsql
-    hasWebConnect: false
-    webConnectUrl: ''
+    cliConnectCommand: ./cockroach sql --insecure
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8089
     docker:
-      imageName: vertica/vertica-ce
+      imageName: cockroachdb/cockroach
       isPersistent: true
       envVars: []
       additionalDockerArguments: []
-      customAppCommands: []
+      customAppCommands:
+        - start-single-node
+        - --insecure
       portMappings:
-        - host: 5433
-          container: 5433
-        - host: 5444
-          container: 5444
+        - host: 26257
+          container: 26257
+        - host: 8089
+          container: 8080
       volumes:
         - source: '{{.NAME}}-data'
-          target: /data
+          target: /cockroach/cockroach-data
           isNamed: true
   - name: crate
     outputName: Crate
@@ -546,13 +222,149 @@ services:
         - source: '{{.NAME}}-data'
           target: /data
           isNamed: true
-  - name: couchbase
-    outputName: Couchbase
-    defaultVersion: community
+  # --- Analytics / time-series ---
+  - name: clickhouse
+    outputName: Clickhouse
+    defaultVersion: latest
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: cbq --user Administrator --password {{.PASSWORD}}
+    cliConnectCommand: clickhouse-client --password '{{.PASSWORD}}'
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: clickhouse/clickhouse-server
+      isPersistent: true
+      envVars:
+        - CLICKHOUSE_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments:
+        - --ulimit nofile=262144:262144
+      customAppCommands: []
+      portMappings:
+        - host: 8123
+          container: 8123
+        - host: 9000
+          container: 9000
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/clickhouse
+          isNamed: true
+  - name: trino
+    outputName: Trino
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: trino
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8088
+    docker:
+      imageName: trinodb/trino
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8088
+          container: 8080
+  # Initial setup (user, org, bucket) only runs on the first start: changing
+  # the password later needs `sda create influxdb --recreate --volumes`.
+  - name: influxdb
+    outputName: InfluxDB
+    defaultVersion: '2'
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8086
+    docker:
+      imageName: influxdb
+      isPersistent: true
+      envVars:
+        - DOCKER_INFLUXDB_INIT_MODE=setup
+        - DOCKER_INFLUXDB_INIT_USERNAME=admin
+        - DOCKER_INFLUXDB_INIT_PASSWORD={{.PASSWORD}}
+        - DOCKER_INFLUXDB_INIT_ORG=sda
+        - DOCKER_INFLUXDB_INIT_BUCKET=default
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8086
+          container: 8086
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/influxdb2
+          isNamed: true
+        - source: '{{.NAME}}-config'
+          target: /etc/influxdb2
+          isNamed: true
+  # --- Document / multi-model ---
+  - name: mongodb
+    outputName: MongoDB
+    defaultVersion: latest
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: mongosh -u admin -p '{{.PASSWORD}}'
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: mongo
+      isPersistent: true
+      envVars:
+        - MONGO_INITDB_ROOT_USERNAME=admin
+        - MONGO_INITDB_ROOT_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 27017
+          container: 27017
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /data/db
+          isNamed: true
+  - name: ravendb
+    outputName: Ravendb
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: /usr/lib/ravendb/server/rvn admin-channel
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8080
+    docker:
+      imageName: ravendb/ravendb
+      isPersistent: true
+      envVars:
+        - RAVEN_ARGS=--log-to-console
+        - RAVEN_Setup_Mode=None
+        - RAVEN_License_Eula_Accepted=true
+        - RAVEN_Security_UnsecuredAccessAllowed=PrivateNetwork
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8080
+          container: 8080
+        - host: 38888
+          container: 38888
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/ravendb/data
+          isNamed: true
+        - source: '{{.NAME}}-config'
+          target: /etc/ravendb
+          isNamed: true
+  # The cluster has to be set up once in the web UI (http://localhost:8091)
+  # before cbq works; the Administrator password is chosen there.
+  - name: couchbase
+    outputName: Couchbase
+    defaultVersion: community
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: cbq --user Administrator
     hasWebConnect: true
     webConnectUrl: http://localhost:8091
     docker:
@@ -602,40 +414,58 @@ services:
         - source: '{{.NAME}}-data'
           target: /opt/couchbase/var
           isNamed: true
-  - name: marklogic
-    outputName: MarkLogic Server
+  - name: rethinkdb
+    outputName: RethinkDB
     defaultVersion: latest
-    hasPassword: true
+    hasPassword: false
     customPassword: ''
     hasCliConnect: false
     cliConnectCommand: ''
     hasWebConnect: true
-    webConnectUrl: http://localhost:8001
+    webConnectUrl: http://localhost:8080
     docker:
-      imageName: marklogicdb/marklogic-db
+      imageName: rethinkdb
       isPersistent: true
-      envVars:
-        - MARKLOGIC_INIT=true
-        - MARKLOGIC_ADMIN_USERNAME=admin
-        - MARKLOGIC_ADMIN_PASSWORD={{.PASSWORD}}
-        - MARKLOGIC_WALLET_PASSWORD={{.PASSWORD}}
-        - REALM=public
+      envVars: []
       additionalDockerArguments: []
       customAppCommands: []
       portMappings:
-        - host: 8000
-          container: 8000
-        - host: 8001
-          container: 8001
-        - host: 8002
-          container: 8002
+        - host: 8080
+          container: 8080
+        - host: 28015
+          container: 28015
       volumes:
         - source: '{{.NAME}}-data'
-          target: /var/opt/MarkLogic
+          target: /data
           isNamed: true
-  - name: aerospike
-    outputName: Aerospike
-    defaultVersion: ce-7.1.0.0
+  - name: surrealdb
+    outputName: SurrealDB
+    defaultVersion: latest
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: /surreal sql -e http://localhost:8000 -u root -p '{{.PASSWORD}}' --pretty
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: surrealdb/surrealdb
+      isPersistent: false
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands:
+        - start
+        - --user
+        - root
+        - --pass
+        - '{{.PASSWORD}}'
+        - memory
+      portMappings:
+        - host: 8000
+          container: 8000
+      volumes: []
+  - name: dynamodb
+    outputName: Dynamodb
+    defaultVersion: latest
     hasPassword: false
     customPassword: ''
     hasCliConnect: false
@@ -643,7 +473,73 @@ services:
     hasWebConnect: false
     webConnectUrl: ''
     docker:
-      imageName: aerospike
+      imageName: amazon/dynamodb-local
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8000
+          container: 8000
+  # --- Wide-column ---
+  - name: cassandra
+    outputName: Cassandra
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: cqlsh
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: cassandra
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 9042
+          container: 9042
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/cassandra
+          isNamed: true
+  - name: scylladb
+    outputName: ScyllaDB
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: cqlsh
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: scylladb/scylla
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands:
+        - --smp 1
+        - --memory 1G
+      portMappings:
+        - host: 9042
+          container: 9042
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/scylla
+          isNamed: true
+  - name: aerospike
+    outputName: Aerospike
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: aerospike/aerospike-server
       isPersistent: true
       envVars: []
       additionalDockerArguments: []
@@ -655,41 +551,449 @@ services:
           container: 3001
         - host: 3002
           container: 3002
+      # The config (/etc/aerospike/aerospike.conf) is rendered from env vars
+      # on every start, so only the data directory is kept.
       volumes:
         - source: '{{.NAME}}-data'
           target: /opt/aerospike/data
           isNamed: true
-        - source: '{{.NAME}}-config'
-          target: /opt/aerospike/etc
-          isNamed: true
-  - name: surrealdb
-    outputName: SurrealDB
+  # --- Graph ---
+  - name: neo4j
+    outputName: Neo4j
     defaultVersion: latest
     hasPassword: true
     customPassword: ''
     hasCliConnect: true
-    cliConnectCommand: '/surreal sql -u root -p {{.PASSWORD}} --pretty'
+    cliConnectCommand: cypher-shell -u neo4j -p '{{.PASSWORD}}'
+    hasWebConnect: true
+    webConnectUrl: http://localhost:7474
+    docker:
+      imageName: neo4j
+      isPersistent: true
+      envVars:
+        - NEO4J_AUTH=neo4j/{{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 7474
+          container: 7474
+        - host: 7687
+          container: 7687
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /data
+          isNamed: true
+  - name: arangodb
+    outputName: ArangoDB
+    defaultVersion: latest
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: arangosh --server.password '{{.PASSWORD}}'
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8529
+    docker:
+      imageName: arangodb
+      isPersistent: true
+      envVars:
+        - ARANGO_ROOT_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8529
+          container: 8529
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/arangodb3
+          isNamed: true
+        - source: '{{.NAME}}-apps'
+          target: /var/lib/arangodb3-apps
+          isNamed: true
+  # --- Caches / key-value ---
+  - name: redis
+    outputName: Redis
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: redis-cli
     hasWebConnect: false
     webConnectUrl: ''
     docker:
-      imageName: surrealdb/surrealdb
+      imageName: redis
       isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 6379
+          container: 6379
+  - name: redispersistent
+    outputName: Redis Persistent
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: redis-cli
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: redis
+      isPersistent: true
       envVars: []
       additionalDockerArguments: []
       customAppCommands:
-        [
-          'start',
-          '--auth',
-          '--user',
-          'root',
-          '--pass',
-          '{{.PASSWORD}}',
-          'memory',
-        ]
+        - --appendonly yes
       portMappings:
-        - host: 8000
-          container: 8000
+        - host: 6379
+          container: 6379
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /data
+          isNamed: true
+  - name: valkey
+    outputName: Valkey
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: valkey-cli
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: valkey/valkey
+      isPersistent: false
       volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 6379
+          container: 6379
+  - name: memcached
+    outputName: Memcached
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: memcached
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 11211
+          container: 11211
+  - name: etcd
+    outputName: etcd
+    defaultVersion: v3.7.2
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: etcdctl endpoint status --write-out=table
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: gcr.io/etcd-development/etcd
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands:
+        - /usr/local/bin/etcd
+        - --name sda
+        - --data-dir /etcd-data
+        - --listen-client-urls http://0.0.0.0:2379
+        - --advertise-client-urls http://localhost:2379
+      portMappings:
+        - host: 2379
+          container: 2379
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /etcd-data
+          isNamed: true
+  # --- Messaging ---
+  # Two Kafka listeners: sda-redpanda:9092 for containers on the sda network,
+  # localhost:19092 for the host. Rename the internal one if you change prefix.
+  - name: redpanda
+    outputName: Redpanda
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: rpk cluster info
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: redpandadata/redpanda
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands:
+        - redpanda start
+        - --mode dev-container
+        - --smp 1
+        - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+        - --advertise-kafka-addr internal://sda-redpanda:9092,external://localhost:19092
+      portMappings:
+        - host: 19092
+          container: 19092
+        - host: 9644
+          container: 9644
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/redpanda/data
+          isNamed: true
+  # --hostname keeps the RabbitMQ node name (rabbit@<hostname>) stable, so the
+  # data volume is still found after the container is recreated.
+  - name: rabbitmq
+    outputName: RabbitMQ
+    defaultVersion: management
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:15672
+    docker:
+      imageName: rabbitmq
+      isPersistent: true
+      envVars:
+        - RABBITMQ_DEFAULT_USER=admin
+        - RABBITMQ_DEFAULT_PASS={{.PASSWORD}}
+      additionalDockerArguments:
+        - --hostname sda-rabbitmq
+      customAppCommands: []
+      portMappings:
+        - host: 5672
+          container: 5672
+        - host: 15672
+          container: 15672
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/lib/rabbitmq
+          isNamed: true
+  - name: nats
+    outputName: NATS
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8222
+    docker:
+      imageName: nats
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands:
+        - --jetstream
+        - --http_port 8222
+      portMappings:
+        - host: 4222
+          container: 4222
+        - host: 8222
+          container: 8222
+  # --- Object storage ---
+  - name: rustfs
+    outputName: RustFS (S3)
+    defaultVersion: latest
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:9001/rustfs/console/
+    docker:
+      imageName: rustfs/rustfs
+      isPersistent: true
+      envVars:
+        - RUSTFS_ACCESS_KEY=admin
+        - RUSTFS_SECRET_KEY={{.PASSWORD}}
+        - RUSTFS_CONSOLE_ENABLE=true
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 9000
+          container: 9000
+        - host: 9001
+          container: 9001
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /data
+          isNamed: true
+  # --- Search / vector ---
+  - name: elasticsearch
+    outputName: Elasticsearch
+    defaultVersion: 9.5.3
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: true
+    cliConnectCommand: bin/elasticsearch-sql-cli
+    hasWebConnect: false
+    webConnectUrl: ''
+    docker:
+      imageName: elasticsearch
+      isPersistent: true
+      envVars:
+        - discovery.type=single-node
+        - xpack.security.enabled=false
+        - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 9200
+          container: 9200
+        - host: 9300
+          container: 9300
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /usr/share/elasticsearch/data
+          isNamed: true
+  - name: solr
+    outputName: Solr
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8983/solr/
+    docker:
+      imageName: solr
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8983
+          container: 8983
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /var/solr
+          isNamed: true
+  # No master key: in MEILI_ENV=development (the default) it is optional.
+  - name: meilisearch
+    outputName: Meilisearch
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:7700
+    docker:
+      imageName: getmeili/meilisearch
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 7700
+          container: 7700
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /meili_data
+          isNamed: true
+  - name: qdrant
+    outputName: Qdrant
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:6333/dashboard
+    docker:
+      imageName: qdrant/qdrant
+      isPersistent: true
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 6333
+          container: 6333
+        - host: 6334
+          container: 6334
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /qdrant/storage
+          isNamed: true
+  # --- Dev utilities ---
+  # One web UI for every SQL database on the sda network: use the container
+  # name (sda-postgres, sda-mysql, ...) as the server.
+  - name: adminer
+    outputName: Adminer
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8888
+    docker:
+      imageName: adminer
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 8888
+          container: 8080
+  - name: mailpit
+    outputName: Mailpit
+    defaultVersion: latest
+    hasPassword: false
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8025
+    docker:
+      imageName: axllent/mailpit
+      isPersistent: false
+      volumes: []
+      envVars: []
+      additionalDockerArguments: []
+      customAppCommands: []
+      portMappings:
+        - host: 1025
+          container: 1025
+        - host: 8025
+          container: 8025
+  - name: keycloak
+    outputName: Keycloak
+    defaultVersion: latest
+    hasPassword: true
+    customPassword: ''
+    hasCliConnect: false
+    cliConnectCommand: ''
+    hasWebConnect: true
+    webConnectUrl: http://localhost:8180
+    docker:
+      imageName: quay.io/keycloak/keycloak
+      isPersistent: true
+      envVars:
+        - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+        - KC_BOOTSTRAP_ADMIN_PASSWORD={{.PASSWORD}}
+      additionalDockerArguments: []
+      customAppCommands:
+        - start-dev
+      portMappings:
+        - host: 8180
+          container: 8080
+      volumes:
+        - source: '{{.NAME}}-data'
+          target: /opt/keycloak/data
+          isNamed: true
   - name: portainer
     outputName: Portainer
     defaultVersion: latest
@@ -698,17 +1002,16 @@ services:
     hasCliConnect: false
     cliConnectCommand: ''
     hasWebConnect: true
-    webConnectUrl: http://localhost:9000
+    webConnectUrl: https://localhost:9443
     docker:
       imageName: portainer/portainer-ce
       isPersistent: true
       envVars: []
       additionalDockerArguments: []
-      customAppCommands:
-        - -H unix:///var/run/docker.sock
+      customAppCommands: []
       portMappings:
-        - host: 9000
-          container: 9000
+        - host: 9443
+          container: 9443
       volumes:
         - source: '{{.NAME}}-data'
           target: /data
