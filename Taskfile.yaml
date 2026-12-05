@@ -141,6 +141,7 @@ tasks:
       - go run bin/increment_version/main.go {{.CLI_ARGS}}
 
   docs:
-    desc: Generate documentation
+    desc: Generate the CLI reference (docs/) and the README service table
     cmds:
       - go run bin/gendocs/main.go {{.CLI_ARGS}}
+      - go test ./internal/catalog -run TestReadmeServiceTable -update
