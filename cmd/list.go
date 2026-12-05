@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"text/tabwriter"
+	"strings"
 
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
@@ -22,6 +22,18 @@ func cleanStatus(rawStatus string) string {
 		return "stopped"
 	}
 	return rawStatus
+}
+
+// statusColor returns the ANSI color used for a cleaned status in list output.
+func statusColor(status string) string {
+	switch status {
+	case "running":
+		return "[32m"
+	case "stopped":
+		return "[31m"
+	default:
+		return "[33m"
+	}
 }
 
 var listCmd = &cobra.Command{
@@ -83,35 +95,23 @@ var listCmd = &cobra.Command{
 			return
 		}
 
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-
+		var rows [][]tableCell
 		if available {
-			fmt.Fprintln(w, "NAME\tVERSION\tIMAGE\t")
+			rows = append(rows, []tableCell{{Text: "NAME"}, {Text: "VERSION"}, {Text: "IMAGE"}})
 		} else {
-			fmt.Fprintln(w, "NAME\tSTATUS\tVERSION\tCONTAINER\tPORTS\t")
+			rows = append(rows, []tableCell{{Text: "NAME"}, {Text: "STATUS"}, {Text: "VERSION"}, {Text: "CONTAINER"}, {Text: "PORTS"}})
 		}
 
 		for _, s := range services {
-			ports := ""
-			if len(s.Ports) > 0 {
-				ports = s.Ports[0]
-				for j := 1; j < len(s.Ports); j++ {
-					ports += ", " + s.Ports[j]
-				}
+			if available {
+				rows = append(rows, []tableCell{{Text: s.Name}, {Text: s.Version}, {Text: s.Image}})
+				continue
 			}
 
 			statusText := cleanStatus(s.Status)
-			statusCell := s.StatusIcon + " " + statusText
-
+			statusCell := tableCell{Text: s.StatusIcon + " " + statusText}
 			if !noColor {
-				switch statusText {
-				case "running":
-					statusCell = "\033[32m" + statusCell + "\033[0m"
-				case "stopped":
-					statusCell = "\033[31m" + statusCell + "\033[0m"
-				default:
-					statusCell = "\033[33m" + statusCell + "\033[0m"
-				}
+				statusCell.Color = statusColor(statusText)
 			}
 
 			containerCell := s.ContainerName
@@ -119,21 +119,18 @@ var listCmd = &cobra.Command{
 				containerCell = "(compose)"
 			}
 
-			if available {
-				fmt.Fprintf(w, "%s\t%s\t%s\t\n",
-					s.Name,
-					s.Version,
-					s.Image)
-			} else {
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n",
-					s.Name,
-					statusCell,
-					s.Version,
-					containerCell,
-					ports)
-			}
+			rows = append(rows, []tableCell{
+				{Text: s.Name},
+				statusCell,
+				{Text: s.Version},
+				{Text: containerCell},
+				{Text: strings.Join(s.Ports, ", ")},
+			})
 		}
-		w.Flush()
+
+		if err := renderTable(os.Stdout, rows); err != nil {
+			utils.ErrorAndExit(fmt.Sprintf("Failed to write output: %v", err))
+		}
 	},
 }
 
