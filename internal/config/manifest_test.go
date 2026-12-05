@@ -110,6 +110,42 @@ func TestInitializeFirstRun(t *testing.T) {
 	}
 }
 
+// A first run that fails part-way writes no global file, so the next run
+// is a first run again and finishes the catalog; folders the failed run
+// already wrote are recorded, not left without a manifest entry.
+func TestInitializeRetriesAfterFailedFirstRun(t *testing.T) {
+	dir := t.TempDir()
+	global := filepath.Join(dir, GlobalFileName)
+	writeFiles(t, dir, map[string]string{"services/db": "a file blocks the folder\n"})
+	if _, err := Initialize(global, catalogV1(), "v"); err == nil {
+		t.Fatal("first run succeeded although services/db is a file")
+	}
+	if _, err := os.Stat(global); !os.IsNotExist(err) {
+		t.Fatal("global file written by a failed first run")
+	}
+	if !isDir(ServiceDir(dir, "cache")) {
+		t.Fatal("test setup: cache should be materialized before db fails")
+	}
+
+	must(t, os.Remove(ServiceDir(dir, "db")))
+	first, err := Initialize(global, catalogV1(), "v")
+	if err != nil || !first {
+		t.Fatalf("retry: first=%v err=%v", first, err)
+	}
+	m, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Services) != 2 || len(m.Services["cache"].Files) == 0 || len(m.Services["db"].Files) == 0 {
+		t.Errorf("manifest services = %+v", m.Services)
+	}
+	if _, err := os.Stat(global); err != nil {
+		t.Error("global file not written by the completed first run")
+	}
+	// Recorded, so a newer catalog sees cache as untouched (retired here).
+	assertStates(t, openStore(t, dir, catalogV2()), map[string]State{"db": StateOutdated, "cache": StateRetired, "queue": StateNew})
+}
+
 func TestInitializeKeepsExistingFolders(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"services/db/compose.yaml": "mine\n"})

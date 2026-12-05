@@ -379,10 +379,12 @@ func (s *Store) RequireInstalled(name string) error {
 }
 
 // Initialize prepares the config directory of globalFile. On first run (no
-// global file and no manifest) it writes the default global file and
-// materializes every catalog service, silently. A missing global file next
-// to an existing manifest is recreated from the default, nothing else.
-// It reports whether this was the first run.
+// global file and no manifest) it materializes every catalog service, saves
+// the manifest and writes the default global file last, silently: a first
+// run that fails part-way leaves no global file, so the next run is a first
+// run again. A missing global file next to an existing manifest is
+// recreated from the default, nothing else. It reports whether this was the
+// first run.
 func Initialize(globalFile string, cat *catalog.Catalog, sdaVersion string) (bool, error) {
 	dir := absDir(globalFile)
 	_, err := os.Stat(globalFile)
@@ -396,12 +398,16 @@ func Initialize(globalFile string, cat *catalog.Catalog, sdaVersion string) (boo
 		return false, err
 	}
 
-	if globalMissing {
+	writeGlobal := func() error {
 		if err := writeFileAtomic(globalFile, catalog.DefaultGlobal(), 0600); err != nil {
-			return false, fmt.Errorf("Error writing config file: %v", err)
+			return fmt.Errorf("Error writing config file: %v", err)
 		}
+		return nil
 	}
 	if !globalMissing || !manifestMissing {
+		if globalMissing {
+			return false, writeGlobal()
+		}
 		return false, nil
 	}
 
@@ -415,13 +421,40 @@ func Initialize(globalFile string, cat *catalog.Catalog, sdaVersion string) (boo
 	}
 	for _, name := range names {
 		if isDir(ServiceDir(dir, name)) {
-			continue // never overwrite a folder that is already there
+			// Never overwrite a folder that is already there. One equal to
+			// the catalog (left by a first run that failed later) is
+			// recorded, so upgrades see it as untouched.
+			if err := store.adoptIfCurrent(name); err != nil {
+				return false, err
+			}
+			continue
 		}
 		if err := store.Materialize(name); err != nil {
 			return false, err
 		}
 	}
-	return true, store.Save()
+	if err := store.Save(); err != nil {
+		return false, err
+	}
+	return true, writeGlobal()
+}
+
+// adoptIfCurrent records the catalog hashes of a service folder that has no
+// manifest entry and equals the catalog file for file.
+func (s *Store) adoptIfCurrent(name string) error {
+	if _, ok := s.Manifest.Services[name]; ok {
+		return nil
+	}
+	st, err := s.State(name)
+	if err != nil || st != StateCurrent {
+		return err
+	}
+	hashes, err := s.Catalog.Hash(name)
+	if err != nil {
+		return err
+	}
+	s.Manifest.Services[name] = ManifestEntry{Files: hashes}
+	return nil
 }
 
 // BackupTimeFormat names backup folders: backups/20261205-142233/.
