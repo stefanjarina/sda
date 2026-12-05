@@ -36,8 +36,9 @@ The tool is intended for local development to avoid repetitive `docker run` comm
 
 Defined in `cmd/` directory:
 
-* `root.go` - Root command, config initialization, version info
-* `helpers.go` - Shared command helpers (`mustDockerClient`, bulk selection, list-mode flags)
+* `root.go` - `newRootCmd()` builds the command tree; config is loaded in the root `PersistentPreRunE`; `Execute()` sets the exit code
+* `errors.go` - Central error handling: `handleError()` (text/JSON error output + exit code), `errCancelled`, `errReported`, and the injectable `newDockerClient`/`confirm` seams
+* `helpers.go` - Shared command helpers (`requireContainer`, bulk selection, list-mode flags)
 * `create.go` - Create/start services (acts as `docker create` + `docker compose up`)
 * `start.go` - Start services (acts as `docker start` + `docker compose start`)
 * `stop.go` - Stop services (acts as `docker stop` + `docker compose stop`)
@@ -63,8 +64,10 @@ Located in `internal/config/`:
 
 Located in `internal/docker/`:
 
-* `api.go` - Resolves the `docker` binary on `PATH` (`exec.LookPath`); `New(cfg)` stores the binary path and `*config.Config` on `Api`
-* `exec.go` - The only place that shells out: `capture` (silent, returns stdout, error includes stderr), `run` (stdout/stderr attached, for pull/compose progress), `runInteractive` (+ stdin, for `docker exec -it`)
+* `api.go` - Resolves the `docker` binary on `PATH` (`exec.LookPath`); `New(cfg)` stores the binary path, `*config.Config` and an `ExecRunner` on `Api`; `NewWithRunner(cfg, runner)` injects a different `Runner` (tests)
+* `runner.go` - `Runner` interface + `ExecRunner` (`os/exec`), the only place a process is started
+* `dockertest/fake.go` - `FakeRunner`: records argv and answers from stubs (`On(tokens...).Returns/Fails/Times`), plus `PsLine()` for `docker ps` JSON
+* `exec.go` - Builds every invocation and sends it through the `Runner`: `capture` (silent, returns stdout, error includes stderr), `run` (stdout/stderr attached, for pull/compose progress), `runInteractive` (+ stdin, for `docker exec -it`)
   * Daemon-unreachable stderr ("Cannot connect to the Docker daemon", "failed to connect to the docker API", ...) is mapped to `ErrDaemonNotRunning`, so every command reports "Docker is not running" instead of raw CLI output - no pre-flight check, zero extra cost
 * `create.go` - Builds `docker create` argv from a `config.Service` (`buildCreateArgs`), pulls the image first if missing
 * `compose.go` - Wraps the `docker compose` CLI
@@ -301,9 +304,11 @@ sda connect [service]
 ```text
 sda/
 ├── cmd/                    # CLI commands
-│   ├── root.go            # Root command, config init
+│   ├── root.go            # newRootCmd(), config init, Execute()
 │   ├── root_test.go
-│   ├── helpers.go         # mustDockerClient, bulk helpers, list-mode flags
+│   ├── errors.go          # handleError, errCancelled/errReported, test seams
+│   ├── commands_test.go   # End-to-end command tests (fake runner + temp config)
+│   ├── helpers.go         # requireContainer, bulk helpers, list-mode flags
 │   ├── helpers_test.go
 │   ├── create.go          # Create command
 │   ├── start.go           # Start command
@@ -318,8 +323,10 @@ sda/
 │   ├── config/            # Configuration management
 │   │   └── config.go      # Config structs and methods
 │   ├── docker/            # Docker/Compose operations (shells out to the `docker` CLI)
-│   │   ├── api.go         # Resolves docker on PATH; New(cfg) stores *config.Config
-│   │   ├── exec.go        # capture/run/runInteractive - the only os/exec call sites
+│   │   ├── api.go         # New(cfg) / NewWithRunner(cfg, runner)
+│   │   ├── runner.go      # Runner interface + ExecRunner (the only os/exec call site)
+│   │   ├── exec.go        # capture/run/runInteractive + daemon-down classification
+│   │   ├── dockertest/    # FakeRunner for tests
 │   │   ├── create.go      # docker create argv builder + image pull
 │   │   ├── compose.go     # docker compose CLI wrapper
 │   │   ├── operations.go  # CRUD + list/logs/connect operations
@@ -362,19 +369,29 @@ if service != nil && service.IsComposeService() {
 
 **Error Handling:**
 
+Commands use `RunE` and return errors; nothing in `cmd/` or `internal/` calls `os.Exit`
+except `Execute()`. `handleError()` prints the error once (stderr in text mode, a
+`{"error": ...}` document on stdout in JSON mode) and returns exit code 1. Usage errors
+(bad args/flags, before `PersistentPreRunE` ran) also get a `Run 'sda X --help'` hint in text mode.
+
 ```go
 if err != nil {
-    utils.Error(fmt.Sprintf("Error message: %v", err))
-    utils.ErrorAndExit("")
+    return fmt.Errorf("Failed to start service '%s': %v", name, err)
 }
 ```
 
+Return `errReported` when the command already printed its own failure output (bulk JSON documents).
+
 **Confirmation Prompts:**
+
+Use `confirmOrCancel` (or `confirm` when "no" is not a cancellation). Declining returns
+`errCancelled`: exit 0 silently in text mode. In JSON mode `utils.Confirm` refuses to prompt
+and returns a `--json requires -y` error.
 
 ```go
 if !yes {
-    if !utils.Confirm("Are you sure? (Y/n): ") {
-        os.Exit(0)
+    if err := confirmOrCancel("Are you sure? (Y/n): "); err != nil {
+        return err
     }
 }
 ```
@@ -558,12 +575,12 @@ their `Compose` field is `true` in JSON output.
 
 ### Adding a New Command
 
-1. Create `cmd/{command}.go`
-2. Define cobra.Command with Use, Short, Long, Run
-3. Add to `rootCmd` in `init()`
+1. Create `cmd/{command}.go` with a `new{Command}Cmd() *cobra.Command` constructor (Use, Short, Long, Args, `RunE`) that also registers its flags
+2. Add it to the `AddCommand` list in `newRootCmd()` (no `init()` registration, so every test can build a fresh tree)
+3. Get the client with `newDockerClient()` and prompts via `confirm`/`confirmOrCancel`, never `docker.New`/`utils.Confirm` directly
 4. Implement service type detection
-5. Call appropriate Docker or Compose method
-6. Add tests if modifying core logic
+5. Call appropriate Docker or Compose method; return errors instead of exiting
+6. Add a test in `cmd/commands_test.go` using `newHarness(t)`: it writes a temp config, swaps in a `dockertest.FakeRunner`, scripts prompt answers (`.answer(...)`) and returns exit code + stdout/stderr
 7. Regenerate docs: `task docs`
 
 ### Adding a New Docker Operation
@@ -573,7 +590,7 @@ their `Compose` field is `true` in JSON output.
 3. Construct clients with `docker.New(cfg)` which returns `(*Api, error)`
 4. Handle errors appropriately
 5. Return meaningful error messages
-6. Add tests in `internal/docker/*_test.go` — construct `&Api{cfg: &config.Config{...}}` rather than assigning the package global
+6. Add tests in `internal/docker/*_test.go` — construct `&Api{cfg: &config.Config{...}}` rather than assigning the package global. For anything that invokes docker, use `docker.NewWithRunner(cfg, &dockertest.FakeRunner{})` (see `runner_test.go`, package `docker_test`) and assert on the recorded argv
 
 ### Adding a New Config Field
 
@@ -628,8 +645,10 @@ dozen API calls.
 * `internal/config/config.go` - `IsComposeService()` service type detection
 * `internal/docker/compose.go` - `resolveComposePath()` path resolution logic, `composeArgs()` shared `docker compose -f ... -p ...` argv, `ComposeUp()` etc.
 * `internal/docker/create.go` - `buildCreateArgs()` translates a `config.Service` into `docker create` argv
-* `internal/docker/exec.go` - `capture`/`run`/`runInteractive`, the only `os/exec` call sites for the `docker` binary
-* `cmd/helpers.go` - `mustDockerClient()`, bulk selection, list-mode helpers
+* `internal/docker/exec.go` - `capture`/`run`/`runInteractive`, which send every `docker` invocation through `Api.runner`
+* `internal/docker/runner.go` - `Runner`/`ExecRunner`, the only `os/exec` call site for the `docker` binary
+* `cmd/errors.go` - `handleError()`, `errCancelled`, `newDockerClient`/`confirm` test seams
+* `cmd/helpers.go` - `requireContainer()`, bulk selection, list-mode helpers
 * `cmd/create.go` - Compose create path (`ComposeUp` after `requireRecreateForVolumes`)
 * `cmd/start.go` - Compose start path (`lookupConfiguredService` + `ComposeStart`)
 
@@ -647,9 +666,9 @@ func (d *Api) containerName(name string) string {
 **Service Lookup:**
 
 ```go
-service := config.CONFIG.GetServiceByName(name)
-if service == nil {
-    utils.ErrorAndExit(fmt.Sprintf("Service '%s' not found", name))
+service, err := lookupConfiguredService(name)
+if err != nil {
+    return err
 }
 ```
 

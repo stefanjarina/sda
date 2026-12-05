@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/stefanjarina/sda/internal/utils"
@@ -66,13 +65,8 @@ func (h *headBuffer) Write(p []byte) (int, error) {
 // capture runs `docker <args...>` and returns its trimmed stdout. If the
 // command fails, the error includes any output written to stderr.
 func (d *Api) capture(args ...string) (string, error) {
-	cmd := exec.Command(d.path, args...)
-
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := d.exec(Invocation{Args: args, Stdout: &stdout, Stderr: &stderr}); err != nil {
 		return "", formatExecError(args, stderr.String(), err)
 	}
 
@@ -82,16 +76,14 @@ func (d *Api) capture(args ...string) (string, error) {
 // run runs `docker <args...>` with stdout/stderr attached to sda's own, so
 // Docker's native progress output (image pulls, compose) is shown live.
 func (d *Api) run(args ...string) error {
-	cmd := exec.Command(d.path, args...)
+	var stdout io.Writer = os.Stdout
 	if utils.JSONMode() {
-		cmd.Stdout = os.Stderr
-	} else {
-		cmd.Stdout = os.Stdout
+		stdout = os.Stderr
 	}
 	head := &headBuffer{limit: stderrHeadLimit}
-	cmd.Stderr = io.MultiWriter(os.Stderr, head)
+	inv := Invocation{Args: args, Stdout: stdout, Stderr: io.MultiWriter(os.Stderr, head)}
 
-	if err := cmd.Run(); err != nil {
+	if err := d.exec(inv); err != nil {
 		return classifyStreamedError(args, head.buf.String(), err)
 	}
 
@@ -102,12 +94,8 @@ func (d *Api) run(args ...string) error {
 // such as `docker exec -it`. Stderr stays the real terminal so docker's TTY
 // handling is unaffected.
 func (d *Api) runInteractive(args ...string) error {
-	cmd := exec.Command(d.path, args...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	if err := cmd.Run(); err != nil {
+	inv := Invocation{Args: args, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	if err := d.exec(inv); err != nil {
 		return formatExecError(args, "", err)
 	}
 

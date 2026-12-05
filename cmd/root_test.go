@@ -136,7 +136,9 @@ func TestSaveConfigWritesPrivateFile(t *testing.T) {
 	dir := t.TempDir()
 	cfgFile = filepath.Join(dir, "sda.yaml")
 
-	saveConfig([]byte("prefix: sda\n"))
+	if err := saveConfig([]byte("prefix: sda\n")); err != nil {
+		t.Fatal(err)
+	}
 
 	info, err := os.Stat(cfgFile)
 	if err != nil {
