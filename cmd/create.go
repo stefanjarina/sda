@@ -214,8 +214,9 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("Failed to create container: %v", err)
 	}
 
+	connection := connectionString(cli.ConnectionString(&override, passwordToUse, override.Docker.PortMappings))
 	if noStart {
-		utils.Result(fmt.Sprintf("Created service '%s'", service.OutputName))
+		utils.ResultWithConnection(fmt.Sprintf("Created service '%s'", service.OutputName), connection)
 		return nil
 	}
 	utils.Progress("Created service '%s'\n", service.OutputName)
@@ -224,8 +225,21 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("Failed to start container: %v", err)
 	}
 
-	utils.Result(fmt.Sprintf("Started service '%s'", service.OutputName))
+	utils.ResultWithConnection(fmt.Sprintf("Started service '%s'", service.OutputName), connection)
 	return nil
+}
+
+// connectionString passes a rendered connection string through, turning a
+// render error into a warning on stderr: the service itself is fine, and
+// 'sda config validate' points at the template.
+func connectionString(s string, err error) string {
+	if err != nil {
+		if !utils.JSONMode() {
+			utils.Error(fmt.Sprintf("Warning: %v", err))
+		}
+		return ""
+	}
+	return s
 }
 
 // listCreatable answers a bare 'sda create' with the services it can create,
@@ -308,10 +322,11 @@ func createCompose(service config.Service, opts docker.ComposeUpOptions, removeV
 	if err := client.ComposeUp(service, opts); err != nil {
 		return fmt.Errorf("Failed to create compose service '%s': %v", service.Name, err)
 	}
+	connection := connectionString(client.ConnectionString(&service, service.ResolvePassword("", config.CONFIG.Password), nil))
 	if opts.NoStart {
-		utils.Result(fmt.Sprintf("Created service '%s'", service.Name))
+		utils.ResultWithConnection(fmt.Sprintf("Created service '%s'", service.Name), connection)
 	} else {
-		utils.Result(fmt.Sprintf("Created and started service '%s'", service.Name))
+		utils.ResultWithConnection(fmt.Sprintf("Created and started service '%s'", service.Name), connection)
 	}
 	return nil
 }

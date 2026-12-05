@@ -100,8 +100,10 @@ func replacePassword(text, password string) (string, error) {
 }
 
 // ValidateServiceTemplates checks env vars, volume sources, custom app
-// commands, and the CLI connect command for parse errors and missing
-// template keys.
+// commands, the CLI connect command and the connection string for parse
+// errors and missing template keys. A docker service's connection string is
+// rendered against its configured port mappings, so {{port N}} must name a
+// published container port.
 func ValidateServiceTemplates(service *config.Service) error {
 	if service == nil {
 		return nil
@@ -136,6 +138,15 @@ func ValidateServiceTemplates(service *config.Service) error {
 	if service.CliConnectCommand != "" {
 		if _, err := replacePlaceholder(service.CliConnectCommand, passwordKeys); err != nil {
 			return fmt.Errorf("service %q: cliConnectCommand: %w", service.Name, err)
+		}
+	}
+	if service.ConnectionString != "" {
+		data := connectionData{PASSWORD: "x", HOST: "localhost", NAME: "x", ports: service.Docker.PortMappings}
+		if len(data.ports) > 0 {
+			data.primary = data.ports[0].Container
+		}
+		if _, err := renderConnectionString(service.ConnectionString, data); err != nil {
+			return fmt.Errorf("service %q: connectionString: %w", service.Name, err)
 		}
 	}
 	return nil

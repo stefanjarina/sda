@@ -25,6 +25,10 @@ type Service struct {
 	CliConnectCommand string `mapstructure:"cliConnectCommand"`
 	HasWebConnect     bool   `mapstructure:"hasWebConnect"`
 	WebConnectUrl     string `mapstructure:"webConnectUrl"`
+	// ConnectionString is an optional template for the DSN/URL apps use to
+	// reach the service, e.g. postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{port 5432}}.
+	// Shown by create, show and url.
+	ConnectionString string `mapstructure:"connectionString"`
 }
 
 // IsComposeService returns true if the service is configured with a compose file

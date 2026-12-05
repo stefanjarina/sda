@@ -41,6 +41,7 @@ services:
         - POSTGRES_PASSWORD={{.PASSWORD}}
     hasCliConnect: true
     cliConnectCommand: psql -U postgres
+    connectionString: 'postgresql://postgres:{{.PASSWORD}}@{{.HOST}}:{{.PORT}}/postgres'
   - name: redis
     outputName: Redis
     defaultVersion: "7"
@@ -248,6 +249,32 @@ func TestCreateDockerService(t *testing.T) {
 	}
 	if !strings.Contains(res.stdout, "Started service 'PostgreSQL'") {
 		t.Errorf("stdout = %q", res.stdout)
+	}
+}
+
+func TestCreatePrintsConnectionString(t *testing.T) {
+	t.Setenv("DOCKER_HOST", "")
+	h := newHarness(t)
+	res := h.run("create", "postgres", "-y", "-p", "Secret1!", "--port", "6000:5432")
+	res.expect(t, 0)
+	if want := "Connection string: postgresql://postgres:Secret1!@localhost:6000/postgres"; !strings.Contains(res.stdout, want) {
+		t.Errorf("stdout = %q, want %q", res.stdout, want)
+	}
+
+	h = newHarness(t)
+	res = h.run("create", "postgres", "-y", "--json")
+	res.expect(t, 0)
+	doc := decodeJSON[map[string]any](t, res.stdout)
+	if doc["connectionString"] != "postgresql://postgres:Default123++@localhost:5432/postgres" {
+		t.Errorf("JSON = %v", doc)
+	}
+
+	// Services without a template print nothing extra.
+	h = newHarness(t)
+	res = h.run("create", "redis", "-y", "--json")
+	res.expect(t, 0)
+	if _, ok := decodeJSON[map[string]any](t, res.stdout)["connectionString"]; ok {
+		t.Errorf("redis JSON has a connectionString: %s", res.stdout)
 	}
 }
 
@@ -666,15 +693,30 @@ func TestListDaemonDown(t *testing.T) {
 	}
 }
 
+// postgresBindings is `docker inspect` HostConfig.PortBindings for a postgres
+// container created with --port 6000:5432.
+const postgresBindings = `{"5432/tcp":[{"HostIp":"","HostPort":"6000"}]}`
+
 func TestShow(t *testing.T) {
+	t.Setenv("DOCKER_HOST", "")
 	h := newHarness(t)
 	h.fake.On("ps", "name=sda-postgres").Returns(psPostgres("running", "Up"))
+	h.fake.On("inspect", "sda-postgres").Returns(postgresBindings)
 
 	res := h.run("show", "postgres", "--format", "json")
 	res.expect(t, 0)
 	info := decodeJSON[docker.ServiceInfo](t, res.stdout)
 	if info.ContainerName != "sda-postgres" || info.Version != "16" {
 		t.Errorf("info = %+v", info)
+	}
+	if want := "postgresql://postgres:Default123++@localhost:6000/postgres"; info.ConnectionString != want {
+		t.Errorf("connectionString = %q, want %q", info.ConnectionString, want)
+	}
+
+	res = h.run("show", "postgres", "-p", "Other1!")
+	res.expect(t, 0)
+	if want := "Connection String: postgresql://postgres:Other1!@localhost:6000/postgres"; !strings.Contains(res.stdout, want) {
+		t.Errorf("stdout = %q, want %q", res.stdout, want)
 	}
 
 	res = h.run("show", "dagu")

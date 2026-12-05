@@ -61,6 +61,7 @@ func newRootCmd() *cobra.Command {
 		newShowCmd(),
 		newConnectCmd(),
 		newExecCmd(),
+		newURLCmd(),
 		newUpdateCmd(),
 		newConfigCmd(),
 	)
