@@ -101,6 +101,11 @@ tasks:
       - go tool cover -func=coverage.out
       - 'echo "Coverage report: coverage.out"'
 
+  test-integration:
+    desc: Run tests that need a running Docker (build tag integration)
+    cmds:
+      - go test -tags integration -v ./...
+
   test-coverage:
     desc: Generate HTML coverage report
     cmds:

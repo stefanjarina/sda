@@ -206,13 +206,27 @@ func PsLine(id, name, image, state, status, ports string, labels ...string) stri
 
 // ComposeContainerLine renders one `docker ps` line of a compose container:
 // project <project>, member <member>, container <project>-<member>-1.
+// extraLabels (key=value) are added, or replace a default label of that key.
 func ComposeContainerLine(project, member, state, ports string, extraLabels ...string) string {
 	name := project + "-" + member + "-1"
-	labels := append([]string{
+	labels := []string{
 		"com.docker.compose.project=" + project,
 		"com.docker.compose.service=" + member,
 		"com.docker.compose.oneoff=False",
-	}, extraLabels...)
+	}
+	// An extra label with a default's key replaces it.
+	for _, extra := range extraLabels {
+		key, _, _ := strings.Cut(extra, "=")
+		replaced := false
+		for i, l := range labels {
+			if strings.HasPrefix(l, key+"=") {
+				labels[i], replaced = extra, true
+			}
+		}
+		if !replaced {
+			labels = append(labels, extra)
+		}
+	}
 	status := "Up 1 minute"
 	if state != "running" {
 		status = "Exited (0) 1 minute ago"
