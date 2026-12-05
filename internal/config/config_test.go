@@ -212,3 +212,25 @@ func TestServiceExists_Empty(t *testing.T) {
 		t.Error("Expected false for empty services")
 	}
 }
+
+func TestServiceResolvePassword(t *testing.T) {
+	tests := []struct {
+		name   string
+		custom string
+		cli    string
+		want   string
+	}{
+		{"cli flag wins over custom and default", "custom", "cli", "cli"},
+		{"cli flag wins over default", "", "cli", "cli"},
+		{"custom wins over default", "custom", "", "custom"},
+		{"falls back to default", "", "", "default"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &Service{Name: "postgres", CustomPassword: tt.custom}
+			if got := s.ResolvePassword(tt.cli, "default"); got != tt.want {
+				t.Errorf("ResolvePassword(%q, %q) = %q, want %q", tt.cli, "default", got, tt.want)
+			}
+		})
+	}
+}

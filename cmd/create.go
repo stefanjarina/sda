@@ -221,13 +221,10 @@ var createCmd = &cobra.Command{
 		if networkName != "" {
 			network = networkName
 		}
-		passwordToUse := config.CONFIG.Password
-		if password != "" {
-			passwordToUse = password
-		}
+		passwordToUse := service.ResolvePassword(password, config.CONFIG.Password)
 
 		if service.HasPassword {
-			if password != "" {
+			if password != "" || service.CustomPassword != "" {
 				utils.Progress("Creating '%s' with custom password\n", service.OutputName)
 			} else {
 				utils.Progress("Creating '%s' with default password\n", service.OutputName)

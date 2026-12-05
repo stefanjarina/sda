@@ -28,6 +28,19 @@ func (s *Service) IsComposeService() bool {
 	return s.Compose != ""
 }
 
+// ResolvePassword returns the password to use for this service, in order of
+// precedence: the CLI --password flag, the service's customPassword, then the
+// global defaultPassword.
+func (s *Service) ResolvePassword(cliPassword, defaultPassword string) string {
+	if cliPassword != "" {
+		return cliPassword
+	}
+	if s.CustomPassword != "" {
+		return s.CustomPassword
+	}
+	return defaultPassword
+}
+
 type Docker struct {
 	ImageName                 string        `mapstructure:"imageName"`
 	PortMappings              []PortMapping `mapstructure:"portMappings"`

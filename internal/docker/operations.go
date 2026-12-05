@@ -203,7 +203,7 @@ func (d *Api) RemoveVolumes(names []string) error {
 	return errors.Join(errs...)
 }
 
-func (d *Api) Connect(name string, customPassword string, web bool) error {
+func (d *Api) Connect(name, cliPassword string, web bool) error {
 	service := d.cfg.GetServiceByName(name)
 	if service == nil {
 		return fmt.Errorf("service %q is not in the list of available services", name)
@@ -217,7 +217,7 @@ func (d *Api) Connect(name string, customPassword string, web bool) error {
 	if !service.HasCliConnect {
 		return fmt.Errorf("service %q does not support CLI connect", name)
 	}
-	return d.handleCliConnect(service, customPassword, name)
+	return d.handleCliConnect(service, cliPassword, name)
 }
 
 // Logs streams a container's logs directly to sda's own stdout/stderr.
@@ -242,16 +242,13 @@ func handleWebConnect(service *config.Service) error {
 	return utils.OpenURL(service.WebConnectUrl)
 }
 
-func (d *Api) handleCliConnect(service *config.Service, customPassword, name string) error {
+func (d *Api) handleCliConnect(service *config.Service, cliPassword, name string) error {
 	tokens := splitArgs(service.CliConnectCommand)
 
 	if service.HasPassword {
-		passwordToUse := d.cfg.Password
-		if customPassword != "" {
-			passwordToUse = customPassword
-		}
+		passwordToUse := service.ResolvePassword(cliPassword, d.cfg.Password)
 		for i, tok := range tokens {
-			replaced, err := replacePassword(tok, service, passwordToUse)
+			replaced, err := replacePassword(tok, passwordToUse)
 			if err != nil {
 				return err
 			}
