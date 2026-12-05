@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -314,6 +315,17 @@ func TestOpen(t *testing.T) {
 
 	h.stack("redis", container("redis", "redis", "running", ""))
 	h.run("open", "redis").expect(t, 1).errContains(t, "Service 'redis' has nothing to open")
+
+	// A browser that cannot be launched: only the error, one JSON document.
+	h.openErr = errors.New("no browser")
+	res = h.run("open", "stack", "--json").expect(t, 1)
+	if doc := decodeJSON[map[string]string](t, res.stdout); doc["error"] != "Failed to open http://localhost:8080: no browser" {
+		t.Errorf("stdout = %q", res.stdout)
+	}
+	if res := h.run("open", "stack").expect(t, 1); strings.Contains(res.stdout, "Opening") {
+		t.Errorf("text mode printed %q although the launch failed", res.stdout)
+	}
+	h.openErr = nil
 	if !slices.Equal(h.opened, []string{"http://localhost:3001", "http://localhost:8080", "http://localhost:8080"}) {
 		t.Errorf("opened = %v", h.opened)
 	}

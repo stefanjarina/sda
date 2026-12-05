@@ -118,15 +118,17 @@ func renderLiveURL(e *compose.Engine, p *compose.Project, st *compose.Stack, tmp
 	return u, nil
 }
 
-// openInBrowser prints (or emits as JSON) and opens url.
+// openInBrowser opens url, then prints it (or emits it as JSON). Nothing is
+// printed when the browser cannot be launched: the error carries the URL, and
+// JSON mode keeps to one document.
 func openInBrowser(name, endpoint, url string) error {
+	if err := openURL(url); err != nil {
+		return fmt.Errorf("Failed to open %s: %v", url, err)
+	}
 	if utils.JSONMode() {
 		utils.JSON(urlResult{Name: name, Endpoint: endpoint, URL: url})
 	} else {
 		fmt.Printf("Opening %s\n", url)
-	}
-	if err := openURL(url); err != nil {
-		return fmt.Errorf("Failed to open %s: %v", url, err)
 	}
 	return nil
 }

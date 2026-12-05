@@ -139,6 +139,7 @@ type harness struct {
 	answers []bool
 	prompts []string
 	opened  []string
+	openErr error // returned by the stubbed openURL
 	edited  [][]string
 }
 
@@ -205,6 +206,9 @@ func newHarness(t *testing.T) *harness {
 		return answer, nil
 	}
 	openURL = func(u string) error {
+		if h.openErr != nil {
+			return h.openErr
+		}
 		h.opened = append(h.opened, u)
 		return nil
 	}
