@@ -187,6 +187,8 @@ func TestUpOutcomes(t *testing.T) {
 		h := newHarness(t)
 		h.stack("postgres", running)
 		h.run("up", "postgres").ok(t).contains(t, "Service 'postgres' is up to date\n")
+		// Nothing recreated is an empty list, not null.
+		h.run("up", "postgres", "--json").ok(t).contains(t, `"recreated": []`)
 	})
 	t.Run("updated", func(t *testing.T) {
 		h := newHarness(t)

@@ -88,9 +88,5 @@ func updateService(name string) ([]string, error) {
 	if err != nil {
 		return fail(err)
 	}
-	recreated := recreatedMembers(before, after)
-	if recreated == nil {
-		recreated = []string{}
-	}
-	return recreated, nil
+	return recreatedMembers(before, after), nil
 }

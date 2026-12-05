@@ -212,10 +212,11 @@ func notRunningError(name string) error {
 }
 
 // recreatedMembers compares container IDs before and after a compose call:
-// members whose container (same name) got a new ID.
+// members whose container (same name) got a new ID. Never nil, so JSON
+// output shows [] rather than null.
 func recreatedMembers(before, after *compose.Stack) []string {
 	old := before.ContainerIDs()
-	var out []string
+	out := []string{}
 	for _, c := range after.Containers {
 		if id, ok := old[c.Name]; ok && id != c.ID && !slices.Contains(out, c.Member) {
 			out = append(out, c.Member)
