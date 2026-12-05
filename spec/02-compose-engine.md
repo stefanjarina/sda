@@ -94,7 +94,8 @@ networks:
   `networks:`, Compose no longer adds `default` implicitly). If the shipped file puts the member on
   custom networks only, `default` is created in addition. That is harmless.
 - When the alias would equal the member name (single-member `postgres` stack: `postgres-postgres`
-  vs. `postgres`), only `<s>` is emitted.
+  vs. `postgres`), only `<s>` is emitted. This applies to the primary only: a non-primary member
+  named like the service keeps `<s>-<m>` (`<s>` is the primary's alias).
 - Compose also registers each member's own name as an alias on every network it joins, so `kong`
   becomes resolvable on the shared network too. Collisions of entry member names across services
   are warnings in `config validate`; templates and docs use the `<s>-<m>` / `<s>` aliases,

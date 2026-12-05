@@ -197,10 +197,12 @@ func GenerateOverride(service string, meta config.Meta, network string) []byte {
 	b.WriteString(GeneratedHeader + "\n")
 	b.WriteString("services:\n")
 	for _, m := range meta.Entry {
-		// <service>-<member>, except when the member is named like the
-		// service (postgres/postgres would give postgres-postgres).
+		// <service>-<member>, except for a primary named like the service
+		// (postgres/postgres would give postgres-postgres next to postgres).
+		// A non-primary member named like the service keeps <s>-<m>, as
+		// Project.Alias says: <s> belongs to the primary.
 		var aliases []string
-		if m != service {
+		if m != service || m != meta.Primary {
 			aliases = append(aliases, q(service+"-"+m))
 		}
 		if m == meta.Primary {

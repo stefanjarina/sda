@@ -259,6 +259,28 @@ networks:
 	}
 }
 
+// A non-primary entry member named like the service keeps <s>-<m>: <s> is
+// the primary's alias. The override and Project.Alias agree.
+func TestGeneratedOverrideMemberNamedLikeService(t *testing.T) {
+	meta := config.Meta{Primary: "web", Entry: []string{"web", "foo"}}
+	got := string(compose.GenerateOverride("foo", meta, "net"))
+	for _, want := range []string{
+		"  \"web\":\n    networks:\n      default: {}\n      sda:\n        aliases: [\"foo-web\", \"foo\"]\n",
+		"  \"foo\":\n    networks:\n      default: {}\n      sda:\n        aliases: [\"foo-foo\"]\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("override lacks\n%s\ngot:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "aliases: []") {
+		t.Errorf("empty alias list:\n%s", got)
+	}
+	p := &compose.Project{Service: config.Service{Name: "foo"}, Meta: meta}
+	if p.Alias("foo") != "foo-foo" || p.Alias("web") != "foo" {
+		t.Errorf("Alias: foo=%s web=%s", p.Alias("foo"), p.Alias("web"))
+	}
+}
+
 func TestGeneratedOverrideWrittenOnlyWhenChanged(t *testing.T) {
 	e := newEnv(t)
 	p := e.prepare("postgres", nil)
