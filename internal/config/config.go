@@ -63,6 +63,8 @@ type Volume struct {
 	Source  string `mapstructure:"source"`
 	Target  string `mapstructure:"target"`
 	IsNamed bool   `mapstructure:"isNamed"`
+	// Options are docker mount options appended as a third segment, e.g. "ro" or "ro,z".
+	Options string `mapstructure:"options"`
 }
 
 func (c *Config) GetServiceByName(name string) *Service {

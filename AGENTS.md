@@ -165,6 +165,7 @@ services:
         - source: '{{.NAME}}'
           target: /var/lib/postgresql
           isNamed: true
+          # options: ro   # optional docker mount options (ro, rw, z, ...)
       envVars:
         - POSTGRES_PASSWORD={{.PASSWORD}}
     hasCliConnect: true
@@ -214,7 +215,7 @@ sda create [service] [flags]
   --volumes         # Remove volumes when recreating
   --no-start        # Create but don't start
   --port [IP:]HOST:CONTAINER  # Override port mapping (docker only); IP binds one interface, IPv6 bracketed ([::1]:5432:5432); ports 1-65535
-  --volume SRC:TGT  # Override volume mapping (docker only)
+  --volume SRC:TGT[:OPTS]  # Override volume mapping (docker only); SRC may be C:\path, OPTS e.g. ro, rw, z
   --env KEY=VALUE   # Override environment variable (docker only)
   --network NAME    # Override network (docker only)
   --password PASS   # Override password (docker only)

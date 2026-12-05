@@ -304,6 +304,56 @@ func TestBulkRecordSilentInJSONMode(t *testing.T) {
 	}
 }
 
+func TestParseVolumeFlag(t *testing.T) {
+	tests := []struct {
+		in   string
+		want config.Volume
+	}{
+		{`mydata:/var/lib/data`, config.Volume{Source: "mydata", Target: "/var/lib/data", IsNamed: true}},
+		{`mydata:/var/lib/data:ro`, config.Volume{Source: "mydata", Target: "/var/lib/data", Options: "ro", IsNamed: true}},
+		{`{{.NAME}}-data:/data:rw`, config.Volume{Source: "{{.NAME}}-data", Target: "/data", Options: "rw", IsNamed: true}},
+		{`/srv/data:/var/lib/data`, config.Volume{Source: "/srv/data", Target: "/var/lib/data"}},
+		{`/srv/data:/var/lib/data:ro,z`, config.Volume{Source: "/srv/data", Target: "/var/lib/data", Options: "ro,z"}},
+		{`./data:/data`, config.Volume{Source: "./data", Target: "/data"}},
+		{`C:\data:/var/lib/data`, config.Volume{Source: `C:\data`, Target: "/var/lib/data"}},
+		{`C:/data:/var/lib/data`, config.Volume{Source: "C:/data", Target: "/var/lib/data"}},
+		{`d:\my data\pg:/var/lib/postgresql:ro`, config.Volume{Source: `d:\my data\pg`, Target: "/var/lib/postgresql", Options: "ro"}},
+		{`\\server\share:/data`, config.Volume{Source: `\\server\share`, Target: "/data"}},
+		{`C:\data:C:\data`, config.Volume{Source: `C:\data`, Target: `C:\data`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			got, err := parseVolumeFlag(tt.in)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseVolumeFlagInvalid(t *testing.T) {
+	for _, in := range []string{
+		``,
+		`mydata`,
+		`C:\data`,
+		`:/data`,
+		`mydata:`,
+		`mydata:relative/path`,
+		`mydata:/data:`,
+		`mydata:/data:bogus`,
+		`mydata:/data:ro:extra`,
+	} {
+		t.Run(in, func(t *testing.T) {
+			if _, err := parseVolumeFlag(in); err == nil {
+				t.Fatalf("expected error for %q", in)
+			}
+		})
+	}
+}
+
 func TestCreateConfirmMessage(t *testing.T) {
 	tests := []struct {
 		name                     string

@@ -239,3 +239,27 @@ func TestBuildCreateArgs_PortHostIP(t *testing.T) {
 		t.Errorf("buildCreateArgs() =\n  %v\nwant\n  %v", got, want)
 	}
 }
+
+func TestBuildCreateArgs_VolumeOptions(t *testing.T) {
+	service := &config.Service{
+		Name: "postgres",
+		Docker: config.Docker{
+			ImageName: "postgres",
+			Volumes: []config.Volume{
+				{Source: "/srv/pg", Target: "/var/lib/postgresql/data", Options: "ro"},
+			},
+		},
+	}
+	service.Version = "16"
+
+	got, err := buildCreateArgs(service, "sda-postgres", "sda", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for i, arg := range got {
+		if arg == "--volume" && i+1 < len(got) && got[i+1] == "/srv/pg:/var/lib/postgresql/data:ro" {
+			return
+		}
+	}
+	t.Fatalf("expected --volume /srv/pg:/var/lib/postgresql/data:ro in %v", got)
+}
