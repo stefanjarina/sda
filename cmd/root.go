@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 
 	"github.com/stefanjarina/sda/internal/config"
@@ -111,8 +110,8 @@ func initConfig() error {
 		if err != nil {
 			return err
 		}
-		cfgPath := path.Join(home, ".config", "sda")
-		cfgFile = path.Join(cfgPath, "sda.yaml")
+		cfgPath := filepath.Join(home, ".config", "sda")
+		cfgFile = filepath.Join(cfgPath, "sda.yaml")
 
 		if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
 			if err := os.MkdirAll(cfgPath, 0700); err != nil {

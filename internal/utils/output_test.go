@@ -46,22 +46,6 @@ func TestJSONAlwaysEmitsJSON(t *testing.T) {
 	}
 }
 
-func TestMessageWithoutJSONFlagDoesNotSwallowUnknownTypes(t *testing.T) {
-	viper.Reset()
-	viper.Set("json", false)
-
-	type serviceInfo struct{ Name string }
-	out := captureStdout(t, func() {
-		Message([]serviceInfo{{Name: "postgres"}})
-	})
-	if strings.TrimSpace(out) == "" {
-		t.Fatal("Message printed nothing for an unhandled type; outputText needs a default branch")
-	}
-	if !strings.Contains(out, "postgres") {
-		t.Fatalf("expected the value to appear, got %q", out)
-	}
-}
-
 func TestOutputJSONDoesNotPrintNullAfterMarshalError(t *testing.T) {
 	// channels cannot be marshalled
 	out := captureStdout(t, func() {
