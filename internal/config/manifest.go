@@ -184,6 +184,12 @@ func (s *Store) State(name string) (State, error) {
 	}
 }
 
+// isDiscoverable applies Discover's rules to one folder: a valid, unreserved
+// name and a compose file.
+func isDiscoverable(configDir, name string) bool {
+	return ValidateServiceName(name) == nil && FindComposeFile(ServiceDir(configDir, name)) != ""
+}
+
 // isFolderName reports whether name can be a service: a direct, non-hidden
 // subdirectory of services/, as States lists them. It rejects "", ".", ".."
 // and anything with a path separator, so a name never resolves outside its
@@ -237,8 +243,9 @@ func hashDiskFile(dir, rel string) (string, error) {
 }
 
 // States returns the state of every service in the catalog, the manifest or
-// on disk (direct, non-hidden subdirectories of services/, whatever their
-// name). Dropped services are left out.
+// on disk. Dropped services are left out, and so are folders that are only
+// on disk but that discovery ignores (invalid or reserved name, no compose
+// file): they are not custom services. State still answers for them.
 func (s *Store) States() (map[string]State, error) {
 	names := map[string]bool{}
 	catNames, err := s.Catalog.List()
@@ -266,6 +273,9 @@ func (s *Store) States() (map[string]State, error) {
 		st, err := s.State(n)
 		if err != nil {
 			return nil, err
+		}
+		if st == StateCustom && !isDiscoverable(s.Dir, n) {
+			continue
 		}
 		if st != StateDropped {
 			states[n] = st

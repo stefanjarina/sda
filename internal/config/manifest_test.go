@@ -436,6 +436,26 @@ func TestBackup(t *testing.T) {
 	}
 }
 
+// Folders discovery ignores (no compose file, invalid name) are not custom
+// services in States. A catalog service missing its compose file still
+// counts: that is a modification. State keeps answering for single names,
+// so commands can explain why a folder is skipped.
+func TestStatesSkipsNonServiceFolders(t *testing.T) {
+	dir := installV1(t)
+	writeFiles(t, dir, map[string]string{
+		"services/notes/readme.txt":      "not a service\n",
+		"services/bad.name/compose.yaml": "services: {app: {}}\n",
+		"services/ls/compose.yaml":       "services: {app: {}}\n",
+		"services/myapp/compose.yaml":    "services: {app: {}}\n",
+	})
+	must(t, os.Remove(filepath.Join(ServiceDir(dir, "cache"), "compose.yaml")))
+	s := openStore(t, dir, catalogV1())
+	assertStates(t, s, map[string]State{"db": StateCurrent, "cache": StateModified, "myapp": StateCustom})
+	if st := stateOf(t, s, "notes"); st != StateCustom {
+		t.Errorf("State(notes) = %s, want custom (the folder exists)", st)
+	}
+}
+
 func assertStates(t *testing.T, s *Store, want map[string]State) {
 	t.Helper()
 	got, err := s.States()
