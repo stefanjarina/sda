@@ -5,3 +5,9 @@ services:
     image: amazon/dynamodb-local:${SDA_VERSION:-latest}
     ports:
       - "${SDA_PORT_8000:-8000}:8000"
+    # Any HTTP answer will do: unsigned requests get 400, so no curl -f.
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://127.0.0.1:8000/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

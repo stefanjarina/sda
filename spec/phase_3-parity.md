@@ -65,10 +65,8 @@ renamed). Every published port is remappable (`${SDA_PORT_<N>:-<host>}`).
 
 ## Healthcheck smoke test
 
-`docker compose up --wait` + `down --volumes` for every service whose image was already pulled
-(Docker Engine 29, Compose v5.8.1, Windows; random host ports, project prefix `sdasmoke`). Images
-were not pulled for this, so 11 services were checked only by `docker compose config`
-(`TestIntegrationCatalogConfig`) and their healthchecks use the probes the images document.
+`docker compose up --wait` + `down --volumes` for every service (Docker Engine 29, Compose
+v5.8.1, Windows; random host ports, project prefix `sdasmoke`).
 
 | Service | Result | Service | Result |
 | :------ | :----- | :------ | :----- |
@@ -76,23 +74,24 @@ were not pulled for this, so 11 services were checked only by `docker compose co
 | postgres | ✓ healthy, 3s | arangodb | ✓ healthy, 7s ¹ |
 | pgvector | ✓ healthy, 3s | redis | ✓ healthy, 3s |
 | timescaledb | ✓ healthy, 3s | redispersistent | ✓ healthy, 3s |
-| mariadb | not pulled | valkey | ✓ healthy, 3s |
-| mysql | not pulled | memcached | ✓ running (no probe), 1s |
-| firebird | not pulled (no healthcheck) | etcd | not pulled |
-| cockroachdb | ✓ healthy, 6s | redpanda | not pulled |
-| crate | not pulled (no healthcheck) | rabbitmq | ✓ healthy, 7s |
+| mariadb | ✓ healthy, 9s | valkey | ✓ healthy, 3s |
+| mysql | ✓ healthy, 17s | memcached | ✓ running (no probe), 1s |
+| firebird | ✓ healthy, 3s | etcd | ✓ healthy, 3s |
+| cockroachdb | ✓ healthy, 6s | redpanda | ✓ healthy, 3s |
+| crate | ✓ healthy, 11s | rabbitmq | ✓ healthy, 7s |
 | clickhouse | ✓ healthy, 3s | nats | ✓ running (no probe), 1s |
 | trino | ✓ healthy (image healthcheck), 21s | rustfs | ✓ healthy, 3s |
 | influxdb | ✓ healthy, 3s ² | elasticsearch | ✓ healthy, 26s |
-| mongodb | not pulled | solr | ✓ healthy, 6s |
+| mongodb | ✓ healthy, 7s | solr | ✓ healthy, 6s |
 | ravendb | ✓ healthy (image healthcheck), 6s | meilisearch | ✓ healthy, 3s |
-| couchbase | not pulled | qdrant | ✓ running (no probe), 1s |
+| couchbase | ✓ healthy, 11s | qdrant | ✓ running (no probe), 1s |
 | rethinkdb | ✓ healthy, 3s | adminer | ✓ healthy, 3s |
-| surrealdb | not pulled | mailpit | ✓ healthy (image healthcheck), 2s |
-| dynamodb | not pulled (no healthcheck) | keycloak | ✓ running (no probe), 1s |
-| cassandra | not pulled | portainer | ✓ running (no probe), 1s |
+| surrealdb | ✓ healthy, 6s | mailpit | ✓ healthy (image healthcheck), 2s |
+| dynamodb | ✓ healthy, 3s ³ | keycloak | ✓ running (no probe), 1s |
+| cassandra | ✓ healthy, 1m6s | portainer | ✓ running (no probe), 1s |
 | scylladb | ✓ healthy, 13s | aerospike | ✓ healthy, 4s |
 
 ¹ The first run probed `http://localhost:8529`, which BusyBox wget resolves to `::1` while arangod
 listens on IPv4 only: unhealthy. Every HTTP probe in the catalog now uses `127.0.0.1`.
 ² One early run saw the container exit after 2s; not reproducible in five further runs.
+³ DynamoDB local answers unsigned requests with 400, so its probe checks for any HTTP answer (`curl` without `-f`).

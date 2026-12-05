@@ -9,6 +9,11 @@ services:
       - "${SDA_PORT_5432:-5432}:5432"
     volumes:
       - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:4200/"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
 
 volumes:
   data:

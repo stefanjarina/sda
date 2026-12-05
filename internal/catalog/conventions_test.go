@@ -47,9 +47,6 @@ var withoutHealthcheck = map[string]string{
 	"portainer": "scratch-like image, no probe tool",
 	"qdrant":    "no probe tool (curl, wget, nc) in the image",
 	"keycloak":  "no probe tool in the image; health endpoints need KC_HEALTH_ENABLED",
-	"firebird":  "no HTTP endpoint and no verified isql probe",
-	"crate":     "probe tools not verified for the image",
-	"dynamodb":  "probe tools not verified for the image",
 }
 
 const defaultPassword = "Start123++"
