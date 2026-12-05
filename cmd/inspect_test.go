@@ -121,6 +121,29 @@ func TestLsAvailableSummary(t *testing.T) {
 	}
 }
 
+// The summary counts only outdated services as upgradable (what config
+// reset upgrades); conflicts are reported apart, removed ones not at all.
+func TestLsAvailableSummaryUpgrades(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h) // valkey outdated, qdrant modified, mysql conflict, cassandra removed
+	h.status()
+	res := h.run("ls", "-a", "--no-color").ok(t)
+	lines := strings.Split(strings.TrimSpace(res.stdout), "\n")
+	want := ", 1 can be upgraded (sda config reset), 1 has conflicts (sda config diff)"
+	if last := lines[len(lines)-1]; !strings.HasSuffix(last, want) || !strings.Contains(last, "new service") {
+		t.Errorf("summary = %q", last)
+	}
+
+	// A second conflict: plural verb, upgradable count unchanged.
+	writeFile(t, h.svcFile("valkey", "compose.yaml"), "# mine\n")
+	h.status()
+	res = h.run("ls", "-a", "--no-color").ok(t)
+	lines = strings.Split(strings.TrimSpace(res.stdout), "\n")
+	if last := lines[len(lines)-1]; !strings.HasSuffix(last, "), 2 have conflicts (sda config diff)") || strings.Contains(last, "can be upgraded") {
+		t.Errorf("summary = %q", last)
+	}
+}
+
 func TestLsCatalog(t *testing.T) {
 	h := newHarness(t)
 	if err := os.WriteFile(filepath.Join(h.dir, "catalog.lock.json"), []byte(`{"version":1,"services":{"qdrant":{"files":{"compose.yaml":"sha256:x"}}}}`), 0o644); err != nil {

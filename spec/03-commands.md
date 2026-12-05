@@ -215,9 +215,9 @@ ports of entry members, `5432→5432` form, max 4 then `+N`), `IMAGE` (primary m
 `image:tag`). `-a` adds `DESCRIPTION` and sorts by category, then name. `-a` never shows
 catalog-only services: a service the user deleted stays out of sight there. In text mode the
 last line of `-a` output is a summary on stdout when there is something to report:
-`2 new services in the catalog (sda ls --catalog), 3 can be upgraded (sda config diff)`. It
-counts `new` services and `outdated` / `conflict` ones, never `removed` ones; it is omitted when
-both counts are zero and in JSON (see [01 › Lifecycle](01-configuration.md#lifecycle)).
+`2 new services in the catalog (sda ls --catalog), 2 can be upgraded (sda config reset), 1 has conflicts (sda config diff)`.
+It counts `new`, `outdated` (what `config reset` upgrades) and `conflict` services separately,
+never `removed` ones; each part is left out when its count is zero, the line when all are and in JSON (see [01 › Lifecycle](01-configuration.md#lifecycle)).
 
 JSON item:
 

@@ -236,8 +236,10 @@ states (`new`, `removed`) are visible through `ls --catalog`, `show` and `config
 4. **No upgrade notices.** sda never announces a new catalog on its own (D26). The information
    is where the user looks for it:
    - `sda ls -a` (text mode) ends with a summary line when there is something to report, e.g.
-     `2 new services in the catalog (sda ls --catalog), 3 can be upgraded (sda config diff)`.
-     `removed` services are not counted: deleting them was the user's choice.
+     `2 new services in the catalog (sda ls --catalog), 2 can be upgraded (sda config reset), 1 has conflicts (sda config diff)`.
+     "Can be upgraded" counts only `outdated` services, the ones `config reset` upgrades;
+     `conflict` services are counted apart, since reset skips them. `removed` services are not
+     counted: deleting them was the user's choice.
    - `sda ls --catalog` marks `new` services; `sda config diff` lists `outdated` / `conflict`.
    The manifest's `sdaVersion` is informational only (written whenever the manifest is).
 

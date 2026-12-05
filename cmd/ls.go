@@ -306,20 +306,23 @@ func sortByCategory[T any](items []T, key func(T) (string, string)) {
 	})
 }
 
-// catalogSummary is the last line of ls -a: new catalog services and
-// services that can be upgraded. Removed ones are not counted.
+// catalogSummary is the last line of ls -a: new catalog services, services
+// config reset upgrades (outdated) and services it skips because they
+// changed on both sides (conflict). Removed ones are not counted.
 func catalogSummary() string {
 	states, err := app.store.States()
 	if err != nil {
 		return ""
 	}
-	newCount, upgradable := 0, 0
+	newCount, upgradable, conflicts := 0, 0, 0
 	for _, st := range states {
 		switch st {
 		case config.StateNew:
 			newCount++
-		case config.StateOutdated, config.StateConflict:
+		case config.StateOutdated:
 			upgradable++
+		case config.StateConflict:
+			conflicts++
 		}
 	}
 	var parts []string
@@ -327,7 +330,10 @@ func catalogSummary() string {
 		parts = append(parts, fmt.Sprintf("%d new %s in the catalog (sda ls --catalog)", newCount, plural(newCount, "service", "services")))
 	}
 	if upgradable > 0 {
-		parts = append(parts, fmt.Sprintf("%d can be upgraded (sda config diff)", upgradable))
+		parts = append(parts, fmt.Sprintf("%d can be upgraded (sda config reset)", upgradable))
+	}
+	if conflicts > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s conflicts (sda config diff)", conflicts, plural(conflicts, "has", "have")))
 	}
 	return strings.Join(parts, ", ")
 }
