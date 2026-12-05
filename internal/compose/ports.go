@@ -510,9 +510,11 @@ func isAddrInUse(err error) bool {
 	return errno == syscall.EADDRINUSE || errno == 10048 || errno == 10013
 }
 
-// freePort asks the OS for a free TCP port.
+// freePort asks the OS for a free TCP port. It binds loopback, not every
+// interface: a wildcard listener makes Windows Firewall prompt for the binary
+// (sda.exe, and every freshly built *.test.exe).
 func freePort() (int, error) {
-	l, err := net.Listen("tcp", ":0")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}

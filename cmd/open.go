@@ -40,7 +40,7 @@ func runOpen(cmd *cobra.Command, args []string) error {
 		if p.Meta.Endpoint(epName) == nil {
 			var web []string
 			for _, ep := range p.Meta.Endpoints {
-				if isWebURL(ep.URL) || strings.HasPrefix(ep.URL, "http") {
+				if isWebURL(ep.URL) {
 					web = append(web, ep.Name)
 				}
 			}
