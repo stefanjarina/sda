@@ -172,6 +172,30 @@ func TestConfigValidateProblems(t *testing.T) {
 	h.run("config", "validate", "qdrant").expect(t, 1).errContains(t, "is not installed")
 }
 
+// A broken sda.yaml does not hide the compose file's problems (no early
+// exit): compose is still validated, without the metadata checks.
+func TestConfigValidateBrokenMetaStillChecksCompose(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	writeFile(t, h.svcFile("bad", "compose.yaml"), "services:\n  a:\n    image: a\n  b:\n    image: b\nnetworks:\n  shared:\n    name: sda-net\n")
+	writeFile(t, h.svcFile("bad", "sda.yaml"), "primary: [a\n")
+	h.fake.On("sda-bad", "config", "--quiet").Fails("service b: invalid thing")
+	res := h.run("config", "validate", "bad").expect(t, 1)
+	for _, want := range []string{
+		"sda.yaml",
+		"declares the shared network sda-net (shared)",
+		"docker compose config failed",
+		"service b: invalid thing",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("report lacks %q:\n%s", want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "set primary") {
+		t.Errorf("metadata checks ran on the default metadata:\n%s", res.stdout)
+	}
+}
+
 func TestConfigValidateRenderErrors(t *testing.T) {
 	h := newHarness(t)
 	h.status()

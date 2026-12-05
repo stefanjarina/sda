@@ -275,6 +275,46 @@ func aliasList(member string, services []string) string {
 	return strings.Join(out, ", ")
 }
 
+// checkComposeOnly validates the compose file of a service whose sda.yaml
+// cannot be read (no early exit). The metadata is replaced by the defaults
+// with the first member as primary, only so a project can be prepared;
+// checks that depend on the metadata (templates, entry, ports) are skipped.
+func checkComposeOnly(e *compose.Engine, engineErr error, svc config.Service, errf func(string, ...any)) {
+	members, err := compose.Members(svc)
+	if err != nil {
+		errf("%v", err)
+		return
+	}
+	if len(members) == 0 {
+		errf("%s defines no services", fileBase(svc.ComposeFile))
+		return
+	}
+	if engineErr != nil {
+		errf("%v", engineErr)
+		return
+	}
+	stand := svc
+	stand.MetaErr = nil
+	stand.Meta = config.DefaultMeta(svc.Name)
+	stand.Meta.Primary = members[0]
+	p, err := e.Prepare(stand, nil)
+	if err != nil {
+		errf("%v", err)
+		return
+	}
+	checkSharedNetwork(svc, p.Network, errf)
+	if err := e.ValidateConfig(p); err != nil {
+		errf("docker compose config failed: %v", err)
+	}
+}
+
+// checkSharedNetwork reports a compose file that declares the shared network.
+func checkSharedNetwork(svc config.Service, network string, errf func(string, ...any)) {
+	if names := sharedNetworkDeclarations(svc.ComposeFile, network); len(names) > 0 {
+		errf("%s declares the shared network %s (%s); sda adds it to entry members itself, remove it", fileBase(svc.ComposeFile), network, strings.Join(names, ", "))
+	}
+}
+
 // checkService runs every per-service check.
 func checkService(e *compose.Engine, engineErr error, svc config.Service) serviceCheck {
 	c := serviceCheck{name: svc.Name}
@@ -283,6 +323,7 @@ func checkService(e *compose.Engine, engineErr error, svc config.Service) servic
 
 	if svc.MetaErr != nil {
 		errf("%v", svc.MetaErr)
+		checkComposeOnly(e, engineErr, svc, errf)
 		return c
 	}
 	for _, u := range svc.MetaUnknownKeys {
@@ -324,9 +365,7 @@ func checkService(e *compose.Engine, engineErr error, svc config.Service) servic
 	}
 	c.entry = p.Meta.Entry
 
-	if names := sharedNetworkDeclarations(svc.ComposeFile, p.Network); len(names) > 0 {
-		errf("%s declares the shared network %s (%s); sda adds it to entry members itself, remove it", fileBase(svc.ComposeFile), p.Network, strings.Join(names, ", "))
-	}
+	checkSharedNetwork(svc, p.Network, errf)
 
 	resolved, err := e.ResolvedModel(p)
 	if err != nil {
