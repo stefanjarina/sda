@@ -237,7 +237,8 @@ states (`new`, `removed`) are visible through `ls --catalog`, `show` and `config
    - `sda config edit <service>`: installs, then opens the editor.
    Every other command on a catalog-only service fails with
    `Service 'qdrant' is not installed (sda ls --catalog; install with sda up qdrant)`, except
-   `show`, which describes it from the embedded catalog without writing anything.
+   `show`, which describes it from the embedded catalog, and `config path` / `config diff`, which
+   report where it would go and its state; none of them writes anything.
 3. **Upgrades** are explicit: `config reset` (no arguments) upgrades every `outdated` service and
    materializes nothing else (see [03 › config reset](03-commands.md#config-reset)).
 4. **No upgrade notices.** sda never announces a new catalog on its own (D26). The information

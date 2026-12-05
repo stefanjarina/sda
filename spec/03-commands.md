@@ -15,7 +15,8 @@ Conventions for every command, unchanged from v1 unless stated:
 - `--json` prints exactly one JSON document on stdout. Prompts are refused in JSON mode without
   `-y`.
 - `<service>` is an **installed** service (a folder on disk). A catalog service that is not
-  installed is accepted only by `up`, `show`, `config edit` and `config reset`; everything else
+  installed is accepted only by `up`, `show`, `config edit` and `config reset` (which may install
+  it) and by `config path` and `config diff` (which only report on it); everything else
   fails with `Service 'x' is not installed (sda ls --catalog; install with sda up x)` (see
   [01 › Lifecycle](01-configuration.md#lifecycle)).
   Unknown names fail with `Unknown service 'x'` plus up to three close matches.
@@ -381,8 +382,9 @@ Note printed once in help: tools running in Docker reach a forward through
 
 `sda forward ls`: one `docker ps --filter label=sda.forward=true --format json`, keeping only
 containers named `<prefix>-forward-*` (forwards of another prefix are not ours). Columns:
-`SERVICE`, `MEMBER`, `FORWARD` (`127.0.0.1:5433 -> db:5432`), `AGE`. JSON array with the same
-fields.
+`SERVICE`, `MEMBER`, `FORWARD` (`127.0.0.1:5433 -> db:5432`), `AGE`. JSON: an array of
+`{"service", "member", "port", "hostPort", "container", "age"}`, the `FORWARD` column split into
+its parts (`forward rm --json` and `forward --json` use the same object).
 
 `sda forward rm`: removes matching forwards (`docker rm -f`). Filters narrow by service, member,
 port; `--all` removes every forward. No match → `No matching forwards.`, exit 0. `stop` and `rm` of a stack
@@ -414,7 +416,9 @@ directory, so they work on a broken config (v1 rule).
 sda config path [service]
 ```
 
-Prints the global `sda.yaml` path, or the service folder path.
+Prints the global `sda.yaml` path, or the service folder path. A catalog service that is not
+installed is accepted: the path is where it would be installed (nothing is written). `--json`:
+`{"path", "exists"}`.
 
 ### config edit
 
