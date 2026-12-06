@@ -39,7 +39,7 @@ func DefaultGlobal() Global {
 		Prefix:       "sda",
 		Network:      "simple-docker-apps",
 		Password:     "Start123++",
-		PortConflict: PortConflictFail,
+		PortConflict: PortConflictIncrement,
 	}
 }
 

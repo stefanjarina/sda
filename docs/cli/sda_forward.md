@@ -8,7 +8,7 @@ Make a member's port reachable on 127.0.0.1 without touching compose files,
 through a small socat container on the member's private network. Nothing is
 persisted: the forward goes away with 'sda forward rm', 'sda stop' or 'sda rm'.
 
-A clashing host port follows the portConflict setting. Tools running in Docker
+A clashing host port follows the service's portConflict setting. Tools running in Docker
 reach a forward through host.docker.internal:<hostPort>.
 
 ```

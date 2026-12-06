@@ -102,7 +102,7 @@ Global `sda.yaml`:
 prefix: sda                         # compose project name prefix: <prefix>-<service>
 defaultNetwork: simple-docker-apps  # shared network for entry members
 defaultPassword: Start123++         # injected as SDA_PASSWORD unless a service overrides it
-portConflict: fail                  # a host port is taken: fail | increment | random
+portConflict: increment             # a host port is taken: increment | random | fail
 ```
 
 `sda config path [service]` prints where things are, `sda config edit [service] [--meta|--env]`
@@ -167,9 +167,12 @@ endpoints (`url`, `open`). Without Docker, every installed service is offered.
 ### Ports
 
 Before `up`, sda checks that the host ports a service publishes are free. With
-`portConflict: fail` (default) a clash is an error; `increment` takes the next free port,
-`random` any free port, and the choice is saved to `override.env`, so the service keeps it.
-`--port` and `--random-port` do the same for one run.
+`portConflict: increment` (default) a clash takes the next free port, `random` any free port,
+and the choice is saved to `override.env`, so the service keeps it; `fail` makes a clash an
+error. `--port` and `--random-port` do the same for one run.
+
+A service can set its own `portConflict` in its `sda.yaml`, for example `portConflict: fail`
+for one whose port your apps hard-code, so it never starts silently on another port.
 
 ### Connection strings and templates
 
@@ -237,6 +240,7 @@ description: Web front end and worker
 category: tools
 primary: web                 # the member connect/exec/logs/url use by default
 entry: [web]                 # members on the shared network (default: [primary])
+portConflict: fail           # overrides the global portConflict for this service
 connect:
   - cli: sh                  # sda connect myapp
     web: 'http://{{.HOST}}:{{port 80}}'
@@ -374,9 +378,9 @@ Generated from the catalog's `sda.yaml` and `compose.yaml` files (host ports are
 ### Notes
 
 - **Drop-in alternatives share a host port** on purpose, so an app's connection string does not
-  change. Run one at a time, or move one with `--port`: 5432 postgres / pgvector / timescaledb /
-  crate, 3306 mysql / mariadb, 6379 redis / redispersistent / valkey, 9042 cassandra / scylladb.
-  With `portConflict: increment` the second one simply gets the next free port.
+  change. By default (`portConflict: increment`) the second one started simply gets the next free
+  port: 5432 postgres / pgvector / timescaledb / crate, 3306 mysql / mariadb, 6379 redis /
+  redispersistent / valkey, 9042 cassandra / scylladb.
 - **Other port clashes**: 8080 ravendb / rethinkdb, 8000 dynamodb / surrealdb / supabase,
   9000 clickhouse / rustfs.
 - **postgres, pgvector, timescaledb** mount `/var/lib/postgresql`, the layout of Postgres 18+

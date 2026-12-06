@@ -259,6 +259,23 @@ func TestUpPortConflict(t *testing.T) {
 			t.Errorf("override.env = %q", env)
 		}
 	})
+	t.Run("service fail overrides global increment", func(t *testing.T) {
+		h := newHarness(t)
+		writeFile(t, h.cfgPath, strings.Replace(testGlobal, "portConflict: fail", "portConflict: increment", 1))
+		writeFile(t, h.svcFile("postgres", "sda.yaml"), pgMeta+"portConflict: fail\n")
+		h.fake.On("ps", "status=running").Returns(other)
+		h.run("up", "postgres").expect(t, 1).errContains(t,
+			"port 5432 is used by sda service other",
+			"set portConflict: increment in "+h.svcFile("postgres", "sda.yaml"))
+	})
+	t.Run("service increment overrides global fail", func(t *testing.T) {
+		h := newHarness(t)
+		writeFile(t, h.svcFile("postgres", "sda.yaml"), pgMeta+"portConflict: increment\n")
+		h.fake.On("ps", "status=running").Returns(other)
+		h.fake.On("sda-postgres", "config", "--format", "json").Returns(pgModel(5433))
+		h.fake.On("sda-postgres", "config", "--format", "json").Returns(pgModel(5432)).Times(1)
+		h.run("up", "postgres").ok(t).contains(t, "Port 5432 is in use, publishing postgres on 5433 instead\n")
+	})
 	t.Run("random-port", func(t *testing.T) {
 		h := newHarness(t)
 		h.fake.On("ps", "status=running").Returns(other)

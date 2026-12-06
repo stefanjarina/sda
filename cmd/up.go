@@ -248,7 +248,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	var ports []compose.PublishedPort
 	var remaps []compose.Remap
 	if !flags.noStart {
-		strategy := app.global.PortConflict
+		strategy := p.Meta.PortConflictOr(app.global.PortConflict)
 		if flags.randomPort {
 			strategy = config.PortConflictRandom
 		}

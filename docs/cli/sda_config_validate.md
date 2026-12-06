@@ -9,8 +9,9 @@ collecting every problem: YAML syntax, unknown keys, invalid values, folder
 names, 'docker compose config' failures, members referenced by sda.yaml,
 templates, and the shared network declared by a compose file.
 
-Warnings: internal members publishing ports, build: sections, host ports used
-by several services, entry member names shared by several services, projects
+Warnings: internal members publishing ports, build: sections, host ports
+published by several services when one of them uses portConflict: fail, entry
+member names shared by several services, projects
 whose folder was deleted, and folders in services/ that are not services.
 
 Exits 1 when there are errors; warnings alone exit 0.

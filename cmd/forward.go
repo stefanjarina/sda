@@ -20,7 +20,7 @@ func newForwardCmd() *cobra.Command {
 through a small socat container on the member's private network. Nothing is
 persisted: the forward goes away with 'sda forward rm', 'sda stop' or 'sda rm'.
 
-A clashing host port follows the portConflict setting. Tools running in Docker
+A clashing host port follows the service's portConflict setting. Tools running in Docker
 reach a forward through host.docker.internal:<hostPort>.`,
 		Example: `  sda forward supabase db 5432          # 127.0.0.1:5432 -> db:5432
   sda forward supabase db 5432:15432    # 127.0.0.1:15432 -> db:5432
@@ -67,7 +67,7 @@ func runForward(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	attach, _ := cmd.Flags().GetBool("attach")
-	opts := compose.ForwardOptions{Member: member, Port: port, HostPort: hostPort, Attach: attach, Strategy: app.global.PortConflict}
+	opts := compose.ForwardOptions{Member: member, Port: port, HostPort: hostPort, Attach: attach, Strategy: p.Meta.PortConflictOr(app.global.PortConflict)}
 	if attach && !utils.JSONMode() {
 		// Announced once every check passed and the host port is resolved,
 		// right before the forward blocks in the foreground.

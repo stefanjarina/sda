@@ -122,6 +122,8 @@ func TestMetaValidate(t *testing.T) {
 		{"empty", Meta{}, nil},
 		{"multi-line description", Meta{Description: "a\nb"}, []string{"one line"}},
 		{"bad category", Meta{Category: "SQL DBs"}, []string{"category"}},
+		{"port conflict override", Meta{PortConflict: PortConflictFail}, nil},
+		{"bad port conflict", Meta{PortConflict: "retry"}, []string{"portConflict 'retry' is invalid"}},
 		{"connect without cli or web", Meta{Connect: []Connect{{Member: "x"}}}, []string{"connect[0]"}},
 		{"endpoint without url", Meta{Endpoints: []Endpoint{{Name: "a"}}}, []string{"url is required"}},
 		{"duplicate endpoint", Meta{Endpoints: []Endpoint{{Name: "a", URL: "u"}, {Name: "a", URL: "v"}}}, []string{"more than once"}},
@@ -257,4 +259,17 @@ func equalMeta(a, b Meta) bool {
 	return a.Name == b.Name && a.Description == b.Description && a.Category == b.Category &&
 		a.Primary == b.Primary && slices.Equal(a.Entry, b.Entry) &&
 		slices.Equal(a.Connect, b.Connect) && slices.Equal(a.Endpoints, b.Endpoints)
+}
+
+func TestMetaPortConflictOr(t *testing.T) {
+	if got := (Meta{}).PortConflictOr(PortConflictIncrement); got != PortConflictIncrement {
+		t.Errorf("unset = %q, want the global strategy", got)
+	}
+	m, unknown, err := ParseMeta([]byte("portConflict: fail\n"), "pg")
+	if err != nil || len(unknown) != 0 {
+		t.Fatalf("err = %v, unknown = %v", err, unknown)
+	}
+	if got := m.PortConflictOr(PortConflictIncrement); got != PortConflictFail {
+		t.Errorf("override = %q, want fail", got)
+	}
 }
