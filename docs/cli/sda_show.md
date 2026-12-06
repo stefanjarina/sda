@@ -5,8 +5,10 @@ Show the details of a service
 ### Synopsis
 
 Show a service: description, project, state, folder, local files, its members
-(containers, health, image, ports) and its endpoints. A catalog service that is
-not installed is described from the catalog.
+(containers, health, image, ports) and its endpoints. A member without a
+container shows the image its compose file configures (with override.env
+applied), so you can check it before sda up. A catalog service that is not
+installed is described from the catalog.
 
 ```
 sda show <service> [flags]

@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -207,10 +208,40 @@ func TestShowInstalled(t *testing.T) {
 func TestShowNotCreatedAndPassword(t *testing.T) {
 	h := newHarness(t)
 	res := h.run("show", "postgres", "-p", "Other1").ok(t)
-	res.contains(t, "PostgreSQL", "not created", "db: postgresql://postgres:Other1@localhost:5432/postgres")
+	res.contains(t, "PostgreSQL", "not created", "postgres:16", "db: postgresql://postgres:Other1@localhost:5432/postgres")
 	if h.fake.Called("sda-postgres", "ps") {
 		t.Error("compose ps for a stack that is not created")
 	}
+	if n := len(h.fake.CallsWith("sda-postgres", "config")); n != 1 {
+		t.Errorf("compose config ran %d times, want 1 (images and endpoints share it): %v", n, h.fake.Commands())
+	}
+}
+
+func TestShowConfiguredImages(t *testing.T) {
+	h := newHarness(t)
+	// web has a container (its actual image wins); api and db do not (configured image).
+	h.stack("stack", container("stack", "web", "running", ""))
+	h.fake.On("sda-stack", "ps", "--all", "--format", "json").Returns(composePs("stack", "web", "running", "healthy"))
+	doc := decodeJSON[showResult](t, h.run("show", "stack", "--json").ok(t).stdout)
+	images := map[string]string{}
+	for _, m := range doc.Members {
+		images[m.Member] = m.Image
+	}
+	want := map[string]string{"web": "web:latest", "api": "api:1", "db": "postgres:16"}
+	if !maps.Equal(images, want) {
+		t.Errorf("images = %v, want %v", images, want)
+	}
+	if n := len(h.fake.CallsWith("sda-stack", "config")); n != 1 {
+		t.Errorf("compose config ran %d times, want 1: %v", n, h.fake.Commands())
+	}
+}
+
+func TestShowConfiguredImagesFailureWarns(t *testing.T) {
+	h := newHarness(t)
+	h.fake.On("sda-postgres", "config", "--format", "json").Fails("invalid compose file")
+	res := h.run("show", "postgres").expect(t, 0)
+	res.errContains(t, "cannot read the configured images", "cannot render endpoints")
+	res.contains(t, "not created")
 }
 
 func TestShowRenderFailureWarns(t *testing.T) {
