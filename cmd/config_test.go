@@ -119,6 +119,30 @@ func TestConfigValidateHealthy(t *testing.T) {
 	}
 }
 
+func TestConfigValidateSharedHostPort(t *testing.T) {
+	setup := func(t *testing.T, global, pgMetaExtra string) *harness {
+		h := newHarness(t)
+		writeFile(t, h.cfgPath, strings.Replace(testGlobal, "portConflict: fail", "portConflict: "+global, 1))
+		writeFile(t, h.svcFile("postgres", "sda.yaml"), pgMeta+pgMetaExtra)
+		writeFile(t, h.svcFile("other", "compose.yaml"), "services:\n  other:\n    image: o\n")
+		h.model("other", `{"services":{"other":{"image":"o","ports":[{"target":5432,"published":"5432","protocol":"tcp"}]}}}`, `{"services":{}}`)
+		h.status()
+		return h
+	}
+	t.Run("increment: no warning", func(t *testing.T) {
+		res := setup(t, "increment", "").run("config", "validate").ok(t)
+		if res.stdout != "Config is valid\n" {
+			t.Errorf("stdout = %q", res.stdout)
+		}
+	})
+	t.Run("one service opts out", func(t *testing.T) {
+		res := setup(t, "increment", "portConflict: fail\n").run("config", "validate").expect(t, 0)
+		if !strings.Contains(res.stdout, "host port 5432 is published by other, postgres; postgres cannot start while another one holds it (portConflict: fail)") {
+			t.Errorf("stdout = %q", res.stdout)
+		}
+	})
+}
+
 func TestConfigValidateProblems(t *testing.T) {
 	h := newHarness(t)
 	writeFile(t, h.cfgPath, testGlobal+"portConflct: random\n")
@@ -150,7 +174,7 @@ func TestConfigValidateProblems(t *testing.T) {
 		"docker compose config failed",
 		"service a: invalid thing",
 		"member other has a build: section",
-		"host port 5432 is published by other, postgres",
+		"host port 5432 is published by other, postgres; only one of them can run at a time (portConflict: fail)",
 		"internal member b publishes host port 1",
 		"project sda-gone has no service folder",
 	} {

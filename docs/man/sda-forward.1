@@ -15,7 +15,7 @@ through a small socat container on the member's private network. Nothing is
 persisted: the forward goes away with 'sda forward rm', 'sda stop' or 'sda rm'.
 
 .PP
-A clashing host port follows the portConflict setting. Tools running in Docker
+A clashing host port follows the service's portConflict setting. Tools running in Docker
 reach a forward through host.docker.internal:\&.
 
 

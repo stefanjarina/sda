@@ -211,9 +211,13 @@ func (e *Engine) resolveConflicts(p *Project, ports []PublishedPort, strategy st
 	}
 	if strategy != config.PortConflictIncrement && strategy != config.PortConflictRandom {
 		c := conflicts[0]
+		file := filepath.Join(e.global.Dir, config.GlobalFileName)
+		if p.Meta.PortConflict != "" {
+			file = filepath.Join(p.Service.Dir, config.MetaFileName)
+		}
 		return nil, &PortConflictError{Conflicts: conflicts, Hint: fmt.Sprintf(
 			"Use --port %d:%d, or set portConflict: increment in %s",
-			c.Port.Host+1, c.Port.Container, filepath.Join(e.global.Dir, config.GlobalFileName))}
+			c.Port.Host+1, c.Port.Container, file)}
 	}
 
 	claimed := map[int]bool{}

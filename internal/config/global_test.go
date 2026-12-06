@@ -26,6 +26,12 @@ func TestParseGlobalDefaults(t *testing.T) {
 	}
 }
 
+func TestDefaultPortConflictIsIncrement(t *testing.T) {
+	if got := DefaultGlobal().PortConflict; got != PortConflictIncrement {
+		t.Errorf("default portConflict = %q, want increment", got)
+	}
+}
+
 func TestParseGlobalValuesAndUnknownKeys(t *testing.T) {
 	doc := `
 prefix: dev

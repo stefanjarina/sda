@@ -18,7 +18,8 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
   directory on first use, upgradable per file (`config diff` / `config reset`)
 * **Custom services:** any folder under `services/` with a compose file is a service
 * **Shared network:** entry members join one external network so stacks can reach each other
-* **Port handling:** conflict check before `up`, `portConflict: fail|increment|random`,
+* **Port handling:** conflict check before `up`, `portConflict: increment|random|fail`
+  (global, default increment; a service's `sda.yaml` may override it),
   `--port` / `--random-port`, saved in `override.env`
 * **Templates:** connect commands and endpoints (`{{.PASSWORD}}`, `{{port N}}`, `{{env "X"}}`)
 * **Bulk operations:** `--all`, `--running`, `--stopped`
@@ -83,7 +84,7 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
 * `service.go` - `Service{Name, Dir, Meta, ComposeFile, ...}`, `Discover(configDir)` (+ warnings
   for invalid / reserved folder names), `LoadService`, `FindComposeFile`
 * `meta.go` - service `sda.yaml`: `Meta{Name, Description, Category, Primary, Entry, Connect,
-  Endpoints}`, defaults, `Resolve(members)`, `Validate`
+  Endpoints, PortConflict}`, defaults, `Resolve(members)`, `Validate`, `PortConflictOr(global)`
 * `names.go` - service name / prefix / network name rules (`ls`, `rm` are reserved)
 * `dotenv.go` - `override.env` read/update preserving comments and order
 * `manifest.go` - `catalog.lock.json`, `Store` (`State`, `States`, `Install`, `Materialize`,

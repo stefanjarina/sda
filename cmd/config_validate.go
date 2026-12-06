@@ -47,8 +47,9 @@ collecting every problem: YAML syntax, unknown keys, invalid values, folder
 names, 'docker compose config' failures, members referenced by sda.yaml,
 templates, and the shared network declared by a compose file.
 
-Warnings: internal members publishing ports, build: sections, host ports used
-by several services, entry member names shared by several services, projects
+Warnings: internal members publishing ports, build: sections, host ports
+published by several services when one of them uses portConflict: fail, entry
+member names shared by several services, projects
 whose folder was deleted, and folders in services/ that are not services.
 
 Exits 1 when there are errors; warnings alone exit 0.`,
@@ -146,6 +147,8 @@ type serviceCheck struct {
 	// entry members and published host ports, for the cross-service checks.
 	entry []string
 	ports []int
+	// strategy is the service's own portConflict ("" inherits the global one).
+	strategy string
 }
 
 // validateScope checks the global file and every service (scope ""), only
@@ -212,6 +215,7 @@ func validateScope(scope string, globalOnly bool) (r validationReport) {
 	wg.Wait()
 
 	portOwners := map[int][]string{}
+	strategies := map[string]string{}
 	memberOwners := map[string][]string{}
 	for _, c := range checks {
 		for _, msg := range c.errors {
@@ -220,6 +224,7 @@ func validateScope(scope string, globalOnly bool) (r validationReport) {
 		for _, msg := range c.warnings {
 			r.warnf(c.name, "%s", msg)
 		}
+		strategies[c.name] = c.strategy
 		for _, port := range c.ports {
 			if !slices.Contains(portOwners[port], c.name) {
 				portOwners[port] = append(portOwners[port], c.name)
@@ -234,12 +239,23 @@ func validateScope(scope string, globalOnly bool) (r validationReport) {
 	}
 
 	for _, port := range slices.Sorted(maps.Keys(portOwners)) {
-		if owners := portOwners[port]; len(owners) > 1 {
-			hint := "only one of them can run at a time (or set portConflict: increment)"
-			if global.PortConflict != config.PortConflictFail {
-				hint = "the one started second is moved to another port"
+		owners := portOwners[port]
+		if len(owners) < 2 {
+			continue
+		}
+		// A clash is moved to another port unless the service started
+		// second uses portConflict: fail; only those are worth a warning.
+		var failing []string
+		for _, o := range owners {
+			if (config.Meta{PortConflict: strategies[o]}).PortConflictOr(global.PortConflict) == config.PortConflictFail {
+				failing = append(failing, o)
 			}
-			r.warnf("", "host port %d is published by %s; %s", port, strings.Join(owners, ", "), hint)
+		}
+		switch {
+		case len(failing) == len(owners):
+			r.warnf("", "host port %d is published by %s; only one of them can run at a time (portConflict: fail)", port, strings.Join(owners, ", "))
+		case len(failing) > 0:
+			r.warnf("", "host port %d is published by %s; %s cannot start while another one holds it (portConflict: fail)", port, strings.Join(owners, ", "), strings.Join(failing, ", "))
 		}
 	}
 	for _, m := range slices.Sorted(maps.Keys(memberOwners)) {
@@ -318,7 +334,7 @@ func checkSharedNetwork(svc config.Service, network string, errf func(string, ..
 
 // checkService runs every per-service check.
 func checkService(e *compose.Engine, engineErr error, svc config.Service) serviceCheck {
-	c := serviceCheck{name: svc.Name}
+	c := serviceCheck{name: svc.Name, strategy: svc.Meta.PortConflict}
 	errf := func(format string, args ...any) { c.errors = append(c.errors, fmt.Sprintf(format, args...)) }
 	warn := func(format string, args ...any) { c.warnings = append(c.warnings, fmt.Sprintf(format, args...)) }
 

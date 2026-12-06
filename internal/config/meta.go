@@ -25,6 +25,9 @@ type Meta struct {
 	Entry       []string   `mapstructure:"entry"`
 	Connect     []Connect  `mapstructure:"connect"`
 	Endpoints   []Endpoint `mapstructure:"endpoints"`
+	// PortConflict overrides the global portConflict for this service;
+	// empty inherits it.
+	PortConflict string `mapstructure:"portConflict"`
 }
 
 // Connect says how `sda connect` reaches one member.
@@ -81,6 +84,9 @@ func (m Meta) Validate() error {
 	var errs []error
 	if strings.ContainsAny(m.Description, "\r\n") {
 		errs = append(errs, errors.New("description must be one line"))
+	}
+	if m.PortConflict != "" && !slices.Contains(PortConflictStrategies, m.PortConflict) {
+		errs = append(errs, fmt.Errorf("portConflict '%s' is invalid: use one of %v", m.PortConflict, PortConflictStrategies))
 	}
 	if m.Category != "" && !categoryRe.MatchString(m.Category) {
 		errs = append(errs, fmt.Errorf("category '%s' must be a lower-case word", m.Category))
@@ -169,6 +175,15 @@ func (m *Meta) Resolve(members []string) error {
 		checkDefaulted(fmt.Sprintf("endpoints[%d].member", i), e.Member, defaulted)
 	}
 	return errors.Join(errs...)
+}
+
+// PortConflictOr returns the service's portConflict strategy, or global when
+// the service does not set one.
+func (m Meta) PortConflictOr(global string) string {
+	if m.PortConflict != "" {
+		return m.PortConflict
+	}
+	return global
 }
 
 // IsEntry reports whether member joins the shared network. Valid after Resolve.
