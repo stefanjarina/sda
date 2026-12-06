@@ -21,8 +21,10 @@ func newShowCmd() *cobra.Command {
 		Use:   "show <service>",
 		Short: "Show the details of a service",
 		Long: `Show a service: description, project, state, folder, local files, its members
-(containers, health, image, ports) and its endpoints. A catalog service that is
-not installed is described from the catalog.`,
+(containers, health, image, ports) and its endpoints. A member without a
+container shows the image its compose file configures (with override.env
+applied), so you can check it before sda up. A catalog service that is not
+installed is described from the catalog.`,
 		Args:              cobra.ExactArgs(1),
 		RunE:              runShow,
 		ValidArgsFunction: serviceCompletion{}.complete,
@@ -106,6 +108,17 @@ func runShow(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
+	// The resolved model (docker compose config) is read at most once: it
+	// gives the configured image of members without a container and the
+	// configured ports of a stack that is not running.
+	var model *compose.Model
+	var modelErr error
+	resolvedModel := func() (*compose.Model, error) {
+		if model == nil && modelErr == nil {
+			model, modelErr = e.ResolvedModel(p)
+		}
+		return model, modelErr
+	}
 	for _, m := range p.Members {
 		role := "internal"
 		if p.Meta.IsEntry(m) {
@@ -134,12 +147,28 @@ func runShow(cmd *cobra.Command, args []string) error {
 			res.Members = append(res.Members, sm)
 		}
 		if !found {
-			res.Members = append(res.Members, showMember{Member: m, State: compose.StateNotCreated, Ports: []lsPort{}, Role: role})
+			sm := showMember{Member: m, State: compose.StateNotCreated, Ports: []lsPort{}, Role: role}
+			if resolved, err := resolvedModel(); err == nil {
+				sm.Image = resolved.Services[m].Image
+			}
+			res.Members = append(res.Members, sm)
 		}
+	}
+	if modelErr != nil {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("cannot read the configured images: %v", modelErr))
 	}
 
 	if len(p.Meta.Endpoints) > 0 {
-		bindings, configured, err := serviceBindings(e, p, stack)
+		// Same choice as serviceBindings, reusing the containers and model above.
+		bindings := compose.BindingsFromPs(containers)
+		configured := !stack.IsRunning()
+		var err error
+		if configured {
+			var resolved *compose.Model
+			if resolved, err = resolvedModel(); err == nil {
+				bindings = compose.BindingsFromPorts(compose.PublishedPorts(resolved, nil))
+			}
+		}
 		if err != nil {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("cannot render endpoints: %v", err))
 		} else {

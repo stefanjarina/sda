@@ -125,7 +125,7 @@ sda stop --running                    # bulk: --all, --running, --stopped
 # What is there
 sda ls                                # running services (-c created, -s stopped, -a installed)
 sda ls --catalog [--new|--not-installed]
-sda show postgres                     # members, ports, endpoints, volumes
+sda show postgres                     # members, images (configured before up), ports, endpoints
 
 # Access
 sda url postgres                      # postgresql://postgres:Start123++@localhost:5432/postgres
