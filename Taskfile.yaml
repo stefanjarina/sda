@@ -77,6 +77,8 @@ tasks:
           GOOS: darwin
           GOARCH: arm64
           OUTPUT: '{{.PUBLISH_DIR}}/sda-darwin-arm64'
+      - echo "Generating checksums..."
+      - cd {{.PUBLISH_DIR}} && rm -f checksums.txt && sha256sum sda-* > checksums.txt
 
   build-platform:
     internal: true
