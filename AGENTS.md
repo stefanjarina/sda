@@ -70,6 +70,8 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
   then members / endpoints); loads the config itself via `completionApp()` (no first-run setup,
   `warnf` silenced); the root `PersistentPreRunE` skips `loadApp` for completion commands
 * `eject.go` - print / write the resolved compose file (`docker compose config`)
+* `version.go` - `Version()` (GitTag, else the module version Go stamped into the binary, else
+  `dev`; `readBuildInfo` seam) and `sda version`; needs no config (own `PersistentPreRunE`)
 * `config.go` - `config path`, `config edit` (`runEditor` seam); its own `PersistentPreRunE` only
   resolves the path, so `config *` works on a broken config
 * `config_validate.go` - `validateScope()`: collects every error/warning (`validationReport`),
@@ -240,6 +242,7 @@ sda config edit [service] [--meta|--env]
 sda config validate [service]
 sda config diff [service...] [--all]
 sda config reset [service...] [--all] [--include-local]
+sda version               # same as sda --version, plus Go version and platform
 ```
 
 Global flags: `--config <file>`, `--json`, `-y/--yes`.
@@ -331,8 +334,10 @@ st, err := e.StackOf(p.Name)
 ## Versioning and Releases
 
 * **Version:** `GitTag` in `cmd/root.go`, injected at build time
-  (`-X github.com/stefanjarina/sda/cmd.GitTag=…` in `Taskfile.yaml`). It is also recorded in the
-  manifest. Do not hardcode a version number here.
+  (`-X github.com/stefanjarina/sda/cmd.GitTag=…` in `Taskfile.yaml`). Read it through
+  `Version()`, which falls back to the Go-stamped module version for `go install` builds; it is
+  shown by `--version` / `sda version` and recorded in the manifest. Do not hardcode a version
+  number here.
 * **Reading the latest tag:** `git describe --tags --abbrev=0` or `git tag --sort=v:refname` —
   not `git tag | tail` (lexicographic; `v0.0.9` sorts after `v0.0.10`)
 * **Release Process:** create a tag (manually or `task increment`); GitHub Actions builds and

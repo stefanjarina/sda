@@ -45,7 +45,7 @@ still work when it is broken.`,
 
 // openStore opens the catalog store of the config directory.
 func openStore() (*config.Store, error) {
-	return config.OpenStore(configDir(), shippedCatalog(), GitTag)
+	return config.OpenStore(configDir(), shippedCatalog(), Version())
 }
 
 // catalogServiceState returns the state of name, with "Unknown service"

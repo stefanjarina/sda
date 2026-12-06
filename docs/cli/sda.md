@@ -35,4 +35,5 @@ tools) as Docker Compose stacks, one folder per service in the config directory.
 * [sda up](sda_up.md)	 - Create and start a service, or apply config changes to it
 * [sda update](sda_update.md)	 - Pull the latest images and recreate what changed, keeping data
 * [sda url](sda_url.md)	 - Print a service's connection string / URL
+* [sda version](sda_version.md)	 - Print the sda version
 

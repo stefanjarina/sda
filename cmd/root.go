@@ -14,6 +14,7 @@ import (
 	"github.com/stefanjarina/sda/internal/utils"
 )
 
+// GitTag is the version injected at build time (-ldflags -X); see Version.
 var GitTag string
 
 // cfgFile is the --config flag: the global sda.yaml. Its directory is the
@@ -32,7 +33,7 @@ var commandStarted bool
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:     "sda",
-		Version: GitTag,
+		Version: Version(),
 		Short:   "Simple Docker Apps",
 		Long: `Simple Docker Apps: local development services (databases, caches, queues,
 tools) as Docker Compose stacks, one folder per service in the config directory.`,
@@ -54,6 +55,7 @@ tools) as Docker Compose stacks, one folder per service in the config directory.
 	root.PersistentFlags().Bool("json", false, "output as json")
 	root.PersistentFlags().BoolP("yes", "y", false, "answer yes to all questions")
 	_ = viper.BindPFlag("json", root.PersistentFlags().Lookup("json"))
+	root.SetVersionTemplate("sda {{.Version}}\n")
 
 	root.AddCommand(
 		newUpCmd(),
@@ -72,6 +74,7 @@ tools) as Docker Compose stacks, one folder per service in the config directory.
 		newForwardCmd(),
 		newEjectCmd(),
 		newConfigCmd(),
+		newVersionCmd(),
 	)
 
 	return root
@@ -126,7 +129,7 @@ func initializeConfig() error {
 	if err := os.MkdirAll(configDir(), 0700); err != nil {
 		return fmt.Errorf("Error creating config directory: %v", err)
 	}
-	if _, err := config.Initialize(cfgFile, shippedCatalog(), GitTag); err != nil {
+	if _, err := config.Initialize(cfgFile, shippedCatalog(), Version()); err != nil {
 		return err
 	}
 	return nil
@@ -167,7 +170,7 @@ func loadState() error {
 			warnf("%s", w.Message)
 		}
 	}
-	store, err := config.OpenStore(g.Dir, shippedCatalog(), GitTag)
+	store, err := config.OpenStore(g.Dir, shippedCatalog(), Version())
 	if err != nil {
 		return err
 	}
