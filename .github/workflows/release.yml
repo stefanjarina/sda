@@ -7,7 +7,10 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: write # create the GitHub release
+  id-token: write # OIDC token for signing the provenance attestation
+  attestations: write # store the attestation
+  artifact-metadata: write # artifact storage record (actions/attest@v4)
 
 jobs:
   release:
@@ -32,6 +35,14 @@ jobs:
 
       - name: Build Binaries
         run: task build-all
+
+      - name: Attest Build Provenance
+        uses: actions/attest@v4
+        if: ${{ !env.ACT }}
+        with:
+          subject-path: |
+            ./publish/sda-*
+            ./publish/checksums.txt
 
       - name: Create Github Release
         uses: softprops/action-gh-release@v3
