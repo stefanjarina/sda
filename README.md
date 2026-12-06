@@ -144,6 +144,10 @@ sda forward rm supabase
 
 # The fully resolved compose file, runnable without sda
 sda eject postgres -o postgres.compose.yaml
+
+# Which sda is this
+sda --version                         # sda v0.0.18
+sda version                           # plus the Go version and platform (--json too)
 ```
 
 Global flags: `--config <file>`, `--json`, `-y/--yes`. Every command has `--help`; the full
