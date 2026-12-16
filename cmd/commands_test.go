@@ -68,8 +68,8 @@ func TestUsageErrorHint(t *testing.T) {
 	h := newHarness(t)
 	h.run("start").expect(t, 1).errContains(t, "Run 'sda start --help' for usage.")
 	h.run("create", "postgres").expect(t, 1).errContains(t, "unknown command")
-	h.run("list").expect(t, 1)
-	h.run("remove", "postgres").expect(t, 1)
+	h.run("list").expect(t, 1).errContains(t, `unknown command "list" for "sda"`, "Run 'sda --help' for usage.")
+	h.run("remove", "postgres").expect(t, 1).errContains(t, `unknown command "remove" for "sda"`, "Run 'sda --help' for usage.")
 }
 
 func TestJSONErrorDocument(t *testing.T) {
@@ -233,8 +233,17 @@ func TestUpRecreateVolumes(t *testing.T) {
 
 	h.answer(true)
 	h.run("up", "postgres", "--recreate", "--volumes").ok(t)
-	if !h.fake.Called("sda-postgres", "down", "--volumes", "--remove-orphans") {
-		t.Errorf("calls = %v", h.fake.Commands())
+	downIdx, upIdx := -1, -1
+	for i, c := range h.fake.Calls() {
+		if c.HasInOrder("sda-postgres", "down", "--remove-orphans", "--volumes") {
+			downIdx = i
+		}
+		if c.HasInOrder("sda-postgres", "up", "--detach", "--remove-orphans", "--wait", "--force-recreate") {
+			upIdx = i
+		}
+	}
+	if downIdx < 0 || upIdx < 0 || upIdx <= downIdx {
+		t.Errorf("expected up --force-recreate after down --volumes (downIdx=%d, upIdx=%d): %v", downIdx, upIdx, h.fake.Commands())
 	}
 	h.run("up", "postgres", "--recreate", "--volumes", "--json").expect(t, 1).contains(t, "--json requires -y")
 }
@@ -336,13 +345,23 @@ func TestStartStopRestart(t *testing.T) {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 	h.run("stop", "postgres").ok(t).contains(t, "Service 'postgres' is already stopped")
+	netInspects := len(h.fake.CallsWith("network", "inspect", "sda-net"))
 	h.run("restart", "postgres").ok(t).contains(t, "Service 'postgres' restarted")
+	if !h.fake.CalledInOrder("sda-postgres", "restart") {
+		t.Errorf("restart not called: %v", h.fake.Commands())
+	}
+	if got := len(h.fake.CallsWith("network", "inspect", "sda-net")); got != netInspects+1 {
+		t.Errorf("restart did not inspect network: %v", h.fake.Commands())
+	}
 
 	h.stack("postgres", container("postgres", "postgres", "running", ""))
 	h.run("start", "postgres").ok(t).contains(t, "Service 'postgres' is already running")
 	res := h.run("stop", "postgres", "--json").ok(t)
 	if doc := decodeJSON[map[string]any](t, res.stdout); doc["message"] != "Service 'postgres' stopped" {
 		t.Errorf("doc = %v", doc)
+	}
+	if !h.fake.CalledInOrder("sda-postgres", "stop") {
+		t.Errorf("stop not called: %v", h.fake.Commands())
 	}
 	// stop removes the service's forwards.
 	if !h.fake.Called("ps", "label=sda.forward=true") {

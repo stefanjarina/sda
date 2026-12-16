@@ -89,6 +89,12 @@ func (c Call) String() string {
 	return strings.Join(c.Args, " ")
 }
 
+// HasInOrder reports whether the call's argv contains every token in order
+// (not necessarily contiguous).
+func (c Call) HasInOrder(tokens ...string) bool {
+	return containsInOrder(c.Args, tokens)
+}
+
 // FakeRunner records every invocation and answers it from the registered
 // stubs. Invocations no stub matches succeed silently.
 type FakeRunner struct {
@@ -156,6 +162,19 @@ func containsAll(args, tokens []string) bool {
 	return true
 }
 
+func containsInOrder(args, tokens []string) bool {
+	i := 0
+	for _, a := range args {
+		if i == len(tokens) {
+			return true
+		}
+		if a == tokens[i] {
+			i++
+		}
+	}
+	return i == len(tokens)
+}
+
 // Calls returns every recorded invocation, in order.
 func (f *FakeRunner) Calls() []Call {
 	f.mu.Lock()
@@ -181,6 +200,24 @@ func (f *FakeRunner) CallsWith(tokens ...string) []Call {
 // Called reports whether any invocation's argv contained every token.
 func (f *FakeRunner) Called(tokens ...string) bool {
 	return len(f.CallsWith(tokens...)) > 0
+}
+
+// CallsInOrder returns the recorded invocations whose argv contains every token
+// in order (not necessarily contiguous).
+func (f *FakeRunner) CallsInOrder(tokens ...string) []Call {
+	var out []Call
+	for _, c := range f.Calls() {
+		if containsInOrder(c.Args, tokens) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CalledInOrder reports whether any invocation's argv contained every token in
+// order (not necessarily contiguous).
+func (f *FakeRunner) CalledInOrder(tokens ...string) bool {
+	return len(f.CallsInOrder(tokens...)) > 0
 }
 
 // Commands returns each recorded argv joined into one string.

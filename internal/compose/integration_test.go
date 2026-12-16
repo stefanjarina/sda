@@ -3,9 +3,11 @@
 package compose_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -87,7 +89,19 @@ func TestIntegrationRedis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("networks: %s", out)
+	var networks map[string]struct {
+		Aliases []string `json:"Aliases"`
+	}
+	if err := json.Unmarshal(out, &networks); err != nil {
+		t.Fatalf("unmarshal networks %s: %v", out, err)
+	}
+	net, ok := networks["sdait-net"]
+	if !ok {
+		t.Fatalf("container did not join shared network sdait-net: %s", out)
+	}
+	if !slices.Contains(net.Aliases, "redis") {
+		t.Errorf("sdait-net aliases = %v, want %q", net.Aliases, "redis")
+	}
 
 	fwd, err := e.StartForward(p, st, compose.ForwardOptions{Member: "redis", Port: 6379, Strategy: config.PortConflictRandom})
 	if err != nil {

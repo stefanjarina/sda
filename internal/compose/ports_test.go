@@ -161,7 +161,10 @@ func TestResolvePortsHostProcessAndSelf(t *testing.T) {
 	e = newEnv(t)
 	p = e.prepare("postgres", nil)
 	stubPostgresModels(t, e.fake, "5433")
-	e.engine.HostPortInUse = func(_ string, port int) bool { return port == 5432 }
+	e.engine.HostPortInUse = func(ip string, port int) bool {
+		t.Errorf("HostPortInUse(%q, %d) called for own container's port", ip, port)
+		return true
+	}
 	holdPorts(e.fake, dockertest.ComposeContainerLine("sda-postgres", "postgres", "running", "0.0.0.0:5432->5432/tcp"))
 	ports, remaps, err := e.engine.ResolvePorts(p, config.PortConflictFail)
 	if err != nil || len(remaps) != 0 || ports[0].Host != 5432 {
