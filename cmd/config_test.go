@@ -228,6 +228,40 @@ func TestConfigValidateRenderErrors(t *testing.T) {
 	writeFile(t, h.svcFile("stack", "sda.yaml"), stackMeta+"  - name: internal\n    url: 'http://{{port \"db\" 5432}}'\n  - name: env\n    url: '{{env \"MISSING\"}}'\n")
 	res := h.run("config", "validate", "stack").expect(t, 1)
 	res.contains(t, "db is an internal member", "variable MISSING is not set")
+
+	// connect[].cli and connect[].web template render errors.
+	writeFile(t, h.svcFile("postgres", "sda.yaml"), "name: PostgreSQL\nconnect:\n  - cli: 'psql -h {{env \"MISSING_CLI\"}}'\n    web: 'http://{{.HOST}}:{{port 9999}}'\n")
+	res = h.run("config", "validate", "postgres").expect(t, 1)
+	res.contains(t, "sda.yaml: connect[0].web:", "sda.yaml: connect[0].cli:", "variable MISSING_CLI is not set")
+}
+
+func TestConfigValidateAliasCollisionMissingGlobalAndMetaErrors(t *testing.T) {
+	t.Run("missing global config", func(t *testing.T) {
+		h := newHarness(t)
+		h.cfgPath = filepath.Join(t.TempDir(), "missing", "sda.yaml")
+		h.run("config", "validate").expect(t, 1).errContains(t, "Config file not found: "+h.cfgPath)
+	})
+
+	t.Run("entry-member alias collision", func(t *testing.T) {
+		h := newHarness(t)
+		writeFile(t, h.svcFile("alt", "compose.yaml"), "services:\n  postgres:\n    image: postgres:16\n")
+		h.model("alt", `{"services":{"postgres":{"image":"postgres:16"}}}`, `{"services":{}}`)
+		h.status()
+		res := h.run("config", "validate").expect(t, 0)
+		res.contains(t, "entry member name 'postgres' is used by alt, postgres; on the shared network use the aliases (alt-postgres, postgres)")
+	})
+
+	t.Run("Meta.Validate errors", func(t *testing.T) {
+		h := newHarness(t)
+		writeFile(t, h.svcFile("redis", "sda.yaml"), "portConflict: bogus\ncategory: BAD\nconnect:\n  - {}\n")
+		h.status()
+		res := h.run("config", "validate", "redis").expect(t, 1)
+		res.contains(t,
+			"sda.yaml: portConflict 'bogus' is invalid",
+			"sda.yaml: category 'BAD' must be a lower-case word",
+			"sda.yaml: connect[0]: set cli, web or both",
+		)
+	})
 }
 
 // --- config diff / reset ---------------------------------------------------------------
@@ -292,6 +326,54 @@ func TestConfigDiff(t *testing.T) {
 		t.Errorf("entries = %+v", entries)
 	}
 	h.run("config", "diff", "nope").expect(t, 1).errContains(t, "Unknown service 'nope'")
+}
+
+func TestConfigDiffAllCurrentDeletedAndRetired(t *testing.T) {
+	t.Run("all current", func(t *testing.T) {
+		h := newHarness(t)
+		h.dir = t.TempDir()
+		h.cfgPath = filepath.Join(h.dir, "sda.yaml")
+		writeFile(t, h.cfgPath, testGlobal)
+		store, err := config.OpenStore(h.dir, testCatalog(), "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range testCatalogServices {
+			if err := store.Materialize(n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := store.Save(); err != nil {
+			t.Fatal(err)
+		}
+		if res := h.run("config", "diff").ok(t); res.stdout != "Every service matches the catalog.\n" {
+			t.Errorf("stdout = %q", res.stdout)
+		}
+		if res := h.run("config", "diff", "--json").ok(t); strings.TrimSpace(res.stdout) != "[]" {
+			t.Errorf("json = %q", res.stdout)
+		}
+	})
+
+	t.Run("deleted file and retired service", func(t *testing.T) {
+		h := newHarness(t)
+		store := catalogEnv(t, h)
+		if err := os.Remove(h.svcFile("mongodb", "sda.yaml")); err != nil {
+			t.Fatal(err)
+		}
+		store.Manifest.Services["stack"] = config.ManifestEntry{Files: map[string]string{"compose.yaml": catalog.HashBytes([]byte(stackCompose))}}
+		if err := store.Save(); err != nil {
+			t.Fatal(err)
+		}
+		res := h.run("config", "diff", "mongodb", "stack").ok(t)
+		res.contains(t, "modified   mongodb", "sda.yaml (deleted)", "retired    stack")
+
+		entries := decodeJSON[[]diffEntry](t, h.run("config", "diff", "mongodb", "stack", "--json").ok(t).stdout)
+		if len(entries) != 2 ||
+			entries[0].State != "modified" || len(entries[0].Files) != 1 || entries[0].Files[0] != (diffFile{Path: "sda.yaml", Change: changeDeleted}) ||
+			entries[1].State != "retired" || len(entries[1].Files) != 0 {
+			t.Errorf("entries = %+v", entries)
+		}
+	})
 }
 
 func TestConfigResetUpgrade(t *testing.T) {

@@ -60,7 +60,42 @@ func TestLsModes(t *testing.T) {
 	}
 	h.run("ls", "-a", "-r").expect(t, 1).errContains(t, "only one of")
 	h.run("ls", "--new").expect(t, 1).errContains(t, "require --catalog")
+	h.run("ls", "--catalog", "--new", "--not-installed").expect(t, 1).errContains(t, "only one of --new or --not-installed")
 	h.run("ls", "-f", "xml").expect(t, 1)
+}
+
+func TestLsFormatPortsAndEmpty(t *testing.T) {
+	// formatPorts: non-wildcard HostIP and >4 truncation.
+	ports := []lsPort{
+		{Host: 5432, Container: 5432, HostIP: "127.0.0.1"},
+		{Host: 8002, Container: 82},
+		{Host: 8003, Container: 83},
+		{Host: 8004, Container: 84},
+		{Host: 8005, Container: 85},
+		{Host: 8006, Container: 86},
+	}
+	if got, want := formatPorts(ports), "127.0.0.1:5432→5432, 8002→82, 8003→83, 8004→84, +2"; got != want {
+		t.Errorf("formatPorts = %q, want %q", got, want)
+	}
+	if got, want := formatPorts(ports[:4]), "127.0.0.1:5432→5432, 8002→82, 8003→83, 8004→84"; got != want {
+		t.Errorf("formatPorts(4) = %q, want %q", got, want)
+	}
+
+	// Non-wildcard HostIP through ls end to end.
+	h := newHarness(t)
+	h.status(container("postgres", "postgres", "running", "127.0.0.1:5432->5432/tcp"))
+	h.run("ls", "--no-color").ok(t).contains(t, "127.0.0.1:5432→5432")
+
+	// ls --catalog --new with 0 matches (all catalog services installed).
+	for _, name := range testCatalogServices {
+		writeFile(t, h.svcFile(name, "compose.yaml"), "services:\n  "+name+":\n    image: x\n")
+	}
+	if res := h.run("ls", "--catalog", "--new", "--no-color").ok(t); res.stdout != "No services found.\n" {
+		t.Errorf("0-match catalog stdout = %q", res.stdout)
+	}
+	if res := h.run("ls", "--catalog", "--new", "--json").ok(t); strings.TrimSpace(res.stdout) != "[]" {
+		t.Errorf("0-match catalog json = %q", res.stdout)
+	}
 }
 
 func TestLsColor(t *testing.T) {
@@ -218,6 +253,26 @@ func TestShowNotCreatedAndPassword(t *testing.T) {
 	}
 }
 
+func TestShowStoppedStack(t *testing.T) {
+	h := newHarness(t)
+	h.stack("postgres", container("postgres", "postgres", "exited", ""))
+	h.fake.On("sda-postgres", "ps", "--all", "--format", "json").Returns(composePs("postgres", "postgres", "exited", ""))
+	res := h.run("show", "postgres").expect(t, 0)
+	res.errContains(t, "warning: service 'postgres' is stopped, endpoints show configured ports")
+	res.contains(t, "stopped", "db: postgresql://postgres:Default123++@localhost:5432/postgres")
+
+	doc := decodeJSON[showResult](t, h.run("show", "postgres", "--json").ok(t).stdout)
+	if doc.State != compose.StateStopped {
+		t.Errorf("state = %q, want stopped", doc.State)
+	}
+	if len(doc.Warnings) != 1 || !strings.Contains(doc.Warnings[0], "service 'postgres' is stopped, endpoints show configured ports") {
+		t.Errorf("warnings = %v", doc.Warnings)
+	}
+	if len(doc.Endpoints) != 1 || doc.Endpoints[0].URL != "postgresql://postgres:Default123++@localhost:5432/postgres" {
+		t.Errorf("endpoints = %+v", doc.Endpoints)
+	}
+}
+
 func TestShowConfiguredImages(t *testing.T) {
 	h := newHarness(t)
 	// web has a container (its actual image wins); api and db do not (configured image).
@@ -327,6 +382,37 @@ func TestConnect(t *testing.T) {
 
 	h.fake.On("sda-postgres", "exec").FailsWith(exitErr(t, 3))
 	h.run("connect", "postgres").expect(t, 3)
+}
+
+func TestConnectPartialWebJSONAndTTY(t *testing.T) {
+	h := newHarness(t)
+
+	// Partial stack: web is running, db is exited -> connect targeting db reports member not running.
+	h.stack("stack", container("stack", "web", "running", ""), container("stack", "db", "exited", ""))
+	h.run("connect", "stack").expect(t, 1).errContains(t, "stack/db is not running (sda up stack)")
+	h.run("connect", "stack", "db").expect(t, 1).errContains(t, "stack/db is not running (sda up stack)")
+
+	// --web --json emits a urlResult JSON document and opens the URL.
+	stackRunning(h)
+	res := h.run("connect", "stack", "--web", "--json").ok(t)
+	if doc := decodeJSON[urlResult](t, res.stdout); doc != (urlResult{Name: "stack", Endpoint: "", URL: "http://localhost:3001"}) {
+		t.Errorf("doc = %+v", doc)
+	}
+	if !slices.Equal(h.opened, []string{"http://localhost:3001"}) {
+		t.Errorf("opened = %v", h.opened)
+	}
+
+	// TTY mode: stdioIsTerminal() == true omits -T from docker compose exec.
+	h.stack("postgres", container("postgres", "postgres", "running", ""))
+	stdioIsTerminal = func() bool { return true }
+	h.run("connect", "postgres").ok(t)
+	execCalls := h.fake.CallsWith("sda-postgres", "exec")
+	if len(execCalls) != 1 {
+		t.Fatalf("exec calls = %v", execCalls)
+	}
+	if slices.Contains(execCalls[0].Args, "-T") {
+		t.Errorf("-T passed in TTY mode: %v", execCalls[0].Args)
+	}
 }
 
 func TestOpen(t *testing.T) {

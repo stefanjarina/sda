@@ -65,6 +65,61 @@ func TestReservedFolderWarns(t *testing.T) {
 	h.run("ls").expect(t, 0).errContains(t, "reserved")
 }
 
+func TestResolveConfigFileDefaultAndRelative(t *testing.T) {
+	h := newHarness(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	runRaw := func(args ...string) result {
+		t.Helper()
+		viper.Reset()
+		cfgFile = ""
+		app = nil
+		var res result
+		res.stdout, res.stderr = captureOutput(t, func() {
+			res.code = execute(newRootCmd(), args)
+		})
+		return res
+	}
+
+	// Default $HOME/.config/sda/sda.yaml resolution when --config is omitted.
+	wantDefault := filepath.Join(home, ".config", "sda", config.GlobalFileName)
+	res := runRaw("config", "path").ok(t)
+	if strings.TrimSpace(res.stdout) != wantDefault {
+		t.Errorf("default config path = %q, want %q", strings.TrimSpace(res.stdout), wantDefault)
+	}
+
+	// Relative --config resolves to an absolute path.
+	subDir := filepath.Join(h.dir, "sub")
+	wantRel := filepath.Join(subDir, "sda.yaml")
+	writeFile(t, wantRel, testGlobal)
+	t.Chdir(h.dir)
+	res = runRaw("config", "path", "--config", filepath.Join("sub", "sda.yaml")).ok(t)
+	if strings.TrimSpace(res.stdout) != wantRel {
+		t.Errorf("relative config path = %q, want %q", strings.TrimSpace(res.stdout), wantRel)
+	}
+}
+
+func TestSkippedFoldersSuppressionAndLookupError(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.svcFile("empty", "README"), "not a service\n")
+	h.status()
+	// WarnNoComposeFile is suppressed during normal commands (stderr stays empty).
+	h.run("ls").ok(t)
+
+	// serviceLookupError explains why a skipped folder cannot be used.
+	h.run("start", "empty").expect(t, 1).errContains(t,
+		"Service folder "+filepath.Join(h.dir, "services", "empty")+" has no compose file",
+	)
+
+	writeFile(t, h.svcFile("ls", "compose.yaml"), redisCompose)
+	h.run("start", "ls").expect(t, 1).errContains(t,
+		"Service folder "+filepath.Join(h.dir, "services", "ls")+" is skipped:",
+		"reserved",
+	)
+}
+
 func TestUnknownServiceSuggests(t *testing.T) {
 	h := newHarness(t)
 	h.run("start", "postgress").expect(t, 1).errContains(t, "Unknown service 'postgress' (did you mean postgres")
@@ -400,6 +455,45 @@ func TestStartStopRestart(t *testing.T) {
 	}
 }
 
+func TestStartStopUpdatePartialStack(t *testing.T) {
+	partial := func(h *harness) {
+		h.stack("stack",
+			container("stack", "web", "running", ""),
+			container("stack", "api", "exited", ""),
+		)
+	}
+
+	t.Run("start", func(t *testing.T) {
+		h := newHarness(t)
+		partial(h)
+		h.run("start", "stack").ok(t).contains(t, "Service 'stack' started")
+		if !h.fake.Called("sda-stack", "start") {
+			t.Errorf("calls = %v", h.fake.Commands())
+		}
+	})
+
+	t.Run("stop", func(t *testing.T) {
+		h := newHarness(t)
+		partial(h)
+		h.run("stop", "stack").ok(t).contains(t, "Service 'stack' stopped")
+		if !h.fake.Called("sda-stack", "stop") {
+			t.Errorf("calls = %v", h.fake.Commands())
+		}
+	})
+
+	t.Run("update", func(t *testing.T) {
+		h := newHarness(t)
+		partial(h)
+		h.run("update", "stack").ok(t).contains(t, "Service 'stack' is up to date")
+		if !h.fake.Called("sda-stack", "pull", "--ignore-buildable") || !h.fake.Called("sda-stack", "up", "--detach", "--wait") {
+			t.Errorf("partial stack update must pull and up: %v", h.fake.Commands())
+		}
+		if h.fake.Called("sda-stack", "create") {
+			t.Errorf("partial stack update must not use create: %v", h.fake.Commands())
+		}
+	})
+}
+
 func TestStopRemovesForwards(t *testing.T) {
 	h := newHarness(t)
 	h.stack("stack", container("stack", "web", "running", ""))
@@ -558,6 +652,24 @@ func TestUpdate(t *testing.T) {
 	res = h2.run("update", "--running", "-y", "--json").ok(t)
 	if items := decodeJSON[[]bulkItem](t, res.stdout); len(items) != 1 || items[0].Name != "postgres" {
 		t.Errorf("items = %+v", items)
+	}
+
+	// update --all with mixed running and stopped stacks: running runs up,
+	// stopped stays stopped (create).
+	h3 := newHarness(t)
+	h3.status(container("postgres", "postgres", "running", ""), container("redis", "redis", "exited", ""))
+	h3.stack("postgres", container("postgres", "postgres", "running", ""))
+	h3.stack("redis", container("redis", "redis", "exited", ""))
+	res = h3.run("update", "--all", "-y", "--json").ok(t)
+	items := decodeJSON[[]bulkItem](t, res.stdout)
+	if len(items) != 2 || items[0].Name != "postgres" || !items[0].OK || items[1].Name != "redis" || !items[1].OK {
+		t.Errorf("items = %+v", items)
+	}
+	if !h3.fake.Called("sda-postgres", "up", "--detach", "--wait") {
+		t.Errorf("running postgres must use up: %v", h3.fake.Commands())
+	}
+	if !h3.fake.Called("sda-redis", "create", "--remove-orphans") || h3.fake.Called("sda-redis", "up") {
+		t.Errorf("stopped redis must use create and stay stopped: %v", h3.fake.Commands())
 	}
 }
 
