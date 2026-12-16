@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -437,5 +439,188 @@ func TestConfigResetAll(t *testing.T) {
 	}
 	if h.readFile(h.svcFile("stack", "compose.yaml")) != stackCompose {
 		t.Error("custom service touched")
+	}
+}
+
+// --- data safety: config reset keeps local files, config edit keeps contents ----------
+
+// Without --include-local, restoring and upgrading never touch override.env
+// or compose.override.yaml; with it, both are deleted.
+func TestConfigResetLocalFiles(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h)
+	override := "services:\n  qdrant:\n    environment: {A: b}\n"
+	writeFile(t, h.svcFile("qdrant", "compose.override.yaml"), override)
+	writeFile(t, h.svcFile("valkey", "override.env"), "SDA_PORT_6379=7000\n")
+	writeFile(t, h.svcFile("valkey", "compose.override.yaml"), override)
+
+	h.run("config", "reset", "qdrant", "-y").ok(t).contains(t, "Restored 'qdrant' from the catalog")
+	h.run("config", "reset", "-y").ok(t).contains(t, "Upgraded 'valkey'")
+	for path, want := range map[string]string{
+		h.svcFile("qdrant", "override.env"):          "SDA_PORT_6333=1\n",
+		h.svcFile("qdrant", "compose.override.yaml"): override,
+		h.svcFile("valkey", "override.env"):          "SDA_PORT_6379=7000\n",
+		h.svcFile("valkey", "compose.override.yaml"): override,
+	} {
+		if got := h.readFile(path); got != want {
+			t.Errorf("%s = %q, want %q (local file lost without --include-local)", path, got, want)
+		}
+	}
+
+	h.answer(true)
+	h.run("config", "reset", "qdrant", "--include-local").ok(t)
+	if !strings.Contains(h.prompts[0], "delete their override.env and compose.override.yaml") {
+		t.Errorf("prompt = %q", h.prompts[0])
+	}
+	for _, f := range []string{"override.env", "compose.override.yaml"} {
+		if _, err := os.Stat(h.svcFile("qdrant", f)); !os.IsNotExist(err) {
+			t.Errorf("qdrant/%s survived --include-local: %v", f, err)
+		}
+		if _, err := os.Stat(h.svcFile("valkey", f)); err != nil {
+			t.Errorf("valkey/%s deleted by a reset of qdrant: %v", f, err)
+		}
+	}
+	if h.readFile(h.svcFile("qdrant", "notes.txt")) != "extra" {
+		t.Error("--include-local deleted an extra file")
+	}
+}
+
+// --all in text mode: backup, every restored service, the global file and
+// the skipped not-installed ones with the ls hint.
+func TestConfigResetAllText(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h)
+	h.answer(true)
+	res := h.run("config", "reset", "--all").ok(t)
+	res.contains(t,
+		"Backup: ",
+		"Restored 'mongodb' from the catalog", "Restored 'mysql' from the catalog",
+		"Restored 'qdrant' from the catalog", "Restored 'valkey' from the catalog",
+		"Reset "+h.cfgPath,
+		"Skipped cassandra (removed; sda ls --catalog)", "Skipped mariadb (new; sda ls --catalog)",
+		"Running services keep their old files until 'sda update <service>' or 'sda up <service>'.",
+	)
+	if !strings.Contains(h.prompts[0], "reset the global sda.yaml (a backup is made first)") {
+		t.Errorf("prompt = %q", h.prompts[0])
+	}
+	if strings.Contains(res.stdout, "restore it with") {
+		t.Errorf("--all must point to sda ls --catalog:\n%s", res.stdout)
+	}
+}
+
+// A retired service (installed, dropped from the catalog) has nothing to be
+// reset to: naming it fails, --all leaves it alone.
+func TestConfigResetRetired(t *testing.T) {
+	h := newHarness(t)
+	store := catalogEnv(t, h)
+	store.Manifest.Services["stack"] = config.ManifestEntry{Files: map[string]string{"compose.yaml": catalog.HashBytes([]byte(stackCompose))}}
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
+	}
+	h.run("config", "reset", "stack", "-y").expect(t, 1).errContains(t, "Service 'stack' is not in the catalog of this sda (retired)")
+
+	doc := decodeJSON[resetResult](t, h.run("config", "reset", "--all", "-y", "--json").ok(t).stdout)
+	for _, list := range [][]string{doc.Restored, doc.Upgraded, doc.Installed} {
+		if slices.Contains(list, "stack") {
+			t.Errorf("retired service reset: %+v", doc)
+		}
+	}
+	for _, s := range doc.Skipped {
+		if s.Name == "stack" {
+			t.Errorf("retired service listed as skipped: %+v", s)
+		}
+	}
+	if h.readFile(h.svcFile("stack", "compose.yaml")) != stackCompose {
+		t.Error("retired service touched")
+	}
+}
+
+// A service named twice is restored / installed once.
+func TestConfigResetDuplicateArgs(t *testing.T) {
+	h := newHarness(t)
+	catalogEnv(t, h)
+	h.answer(true)
+	res := h.run("config", "reset", "qdrant", "cassandra", "qdrant", "cassandra").ok(t)
+	if h.prompts[0] != "Restore qdrant from the catalog; install cassandra (a backup is made first)? (Y/n): " {
+		t.Errorf("prompt = %q", h.prompts[0])
+	}
+	if n := strings.Count(res.stdout, "Restored 'qdrant'"); n != 1 {
+		t.Errorf("qdrant restored %d times:\n%s", n, res.stdout)
+	}
+	if n := strings.Count(res.stdout, "Installed 'cassandra'"); n != 1 {
+		t.Errorf("cassandra installed %d times:\n%s", n, res.stdout)
+	}
+	doc := decodeJSON[resetResult](t, h.run("config", "reset", "mysql", "mysql", "-y", "--json").ok(t).stdout)
+	if !slices.Equal(doc.Restored, []string{"mysql"}) {
+		t.Errorf("restored = %v", doc.Restored)
+	}
+}
+
+// --meta / --env open existing files as they are: the skeleton and the
+// header are only written when the file is absent.
+func TestConfigEditKeepsExistingFiles(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	env := "# mine\nSDA_PASSWORD=secret\n"
+	writeFile(t, h.svcFile("postgres", "override.env"), env)
+	h.run("config", "edit", "postgres", "--meta").ok(t)
+	h.run("config", "edit", "postgres", "--env").ok(t)
+	if got := h.readFile(h.svcFile("postgres", "sda.yaml")); got != pgMeta {
+		t.Errorf("sda.yaml = %q, want the existing %q", got, pgMeta)
+	}
+	if got := h.readFile(h.svcFile("postgres", "override.env")); got != env {
+		t.Errorf("override.env = %q, want %q", got, env)
+	}
+	if len(h.edited) != 2 {
+		t.Errorf("edited = %v", h.edited)
+	}
+}
+
+func TestConfigEditFailures(t *testing.T) {
+	h := newHarness(t)
+	h.status()
+	t.Setenv("EDITOR", "myeditor")
+
+	// The editor exiting non-zero is an error; nothing is validated.
+	runEditor = func(argv []string) error { return errors.New("exit status 3") }
+	res := h.run("config", "edit", "redis").expect(t, 1)
+	res.errContains(t, `Editor "myeditor" failed: exit status 3`)
+	if strings.Contains(res.stdout, "valid") {
+		t.Errorf("validated after a failed editor:\n%s", res.stdout)
+	}
+	h.run("config", "edit").expect(t, 1).errContains(t, `Editor "myeditor" failed: exit status 3`)
+
+	// A service folder without a compose file opens nothing.
+	runEditor = func(argv []string) error {
+		h.edited = append(h.edited, argv)
+		return nil
+	}
+	if err := os.Remove(h.svcFile("redis", "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, h.svcFile("redis", "override.env"), "A=1\n")
+	h.run("config", "edit", "redis").expect(t, 1).errContains(t, "has no compose file")
+	if len(h.edited) != 0 {
+		t.Errorf("editor opened %v", h.edited)
+	}
+}
+
+func TestEditorCommandPrecedence(t *testing.T) {
+	t.Setenv("VISUAL", "code --wait")
+	t.Setenv("EDITOR", "nano")
+	if got := editorCommand(); !slices.Equal(got, []string{"code", "--wait"}) {
+		t.Errorf("$VISUAL must win over $EDITOR, got %v", got)
+	}
+	t.Setenv("VISUAL", "   ")
+	if got := editorCommand(); !slices.Equal(got, []string{"nano"}) {
+		t.Errorf("blank $VISUAL must fall through to $EDITOR, got %v", got)
+	}
+	t.Setenv("EDITOR", "")
+	want := "vi"
+	if runtime.GOOS == "windows" {
+		want = "notepad"
+	}
+	if got := editorCommand(); !slices.Equal(got, []string{want}) {
+		t.Errorf("default editor = %v, want %s", got, want)
 	}
 }

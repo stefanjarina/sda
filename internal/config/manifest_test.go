@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -558,5 +559,84 @@ func TestFirstRunWithEmbeddedCatalog(t *testing.T) {
 		if st != StateCurrent {
 			t.Errorf("%s: %s right after the first run", name, st)
 		}
+	}
+}
+
+// A backup is a faithful copy: contents, permission bits and nested folders.
+func TestBackupCopiesContentsAndModes(t *testing.T) {
+	dir := installV1(t)
+	files := map[string]string{
+		"services/db/override.env":          "SDA_PASSWORD=secret\n",
+		"services/db/compose.override.yaml": "services:\n  db:\n    environment: {A: b}\n",
+		"services/db/init/01-schema.sql":    "create table t (id int);\n",
+		"services/db/init/deep/02-seed.sql": "insert into t values (1);\n",
+		"services/db/scripts/entrypoint.sh": "#!/bin/sh\nexec \"$@\"\n",
+		"services/db/certs/server.key":      "-----BEGIN KEY-----\n",
+	}
+	writeFiles(t, dir, files)
+	must(t, os.Chmod(filepath.Join(dir, "services/db/scripts/entrypoint.sh"), 0755))
+	must(t, os.Chmod(filepath.Join(dir, "services/db/certs/server.key"), 0600))
+	files["services/db/compose.yaml"] = composeV1
+	files["services/db/sda.yaml"] = metaV1
+	files["services/db/.env"] = "A=1\n"
+
+	root, err := openStore(t, dir, catalogV1()).Backup([]string{"db"}, time.Date(2026, 12, 5, 14, 22, 33, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range files {
+		src := filepath.Join(dir, filepath.FromSlash(rel))
+		dst := filepath.Join(root, filepath.FromSlash(rel))
+		got, err := os.ReadFile(dst)
+		if err != nil {
+			t.Errorf("%s not backed up: %v", rel, err)
+			continue
+		}
+		if string(got) != want {
+			t.Errorf("%s = %q, want %q", rel, got, want)
+		}
+		srcInfo, err1 := os.Stat(src)
+		dstInfo, err2 := os.Stat(dst)
+		if err1 != nil || err2 != nil {
+			t.Fatal(err1, err2)
+		}
+		if runtime.GOOS != "windows" && srcInfo.Mode().Perm() != dstInfo.Mode().Perm() {
+			t.Errorf("%s mode = %v, want %v", rel, dstInfo.Mode().Perm(), srcInfo.Mode().Perm())
+		}
+	}
+}
+
+// A service folder that is a symlink is backed up through the link, as a
+// real folder; symlinks and other non-regular entries inside are skipped.
+func TestBackupFollowsSymlinkedServiceFolder(t *testing.T) {
+	dir := installV1(t)
+	real := t.TempDir()
+	writeFiles(t, real, map[string]string{"compose.yaml": "services: {app: {}}\n", "conf/app.ini": "x=1\n"})
+	if err := os.Symlink(real, filepath.Join(dir, "services", "app")); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	must(t, os.Symlink(filepath.Join(real, "compose.yaml"), filepath.Join(real, "link.yaml")))
+	mkfifo(t, filepath.Join(real, "fifo"))
+
+	root, err := openStore(t, dir, catalogV1()).Backup([]string{"app"}, time.Date(2026, 12, 5, 14, 22, 33, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(root, "services", "app")
+	if info, err := os.Lstat(backup); err != nil || !info.IsDir() {
+		t.Fatalf("backup of a symlinked folder is not a real folder: %v %v", info, err)
+	}
+	for rel, want := range map[string]string{"compose.yaml": "services: {app: {}}\n", "conf/app.ini": "x=1\n"} {
+		if got, err := os.ReadFile(filepath.Join(backup, filepath.FromSlash(rel))); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", rel, got, err, want)
+		}
+	}
+	for _, rel := range []string{"link.yaml", "fifo"} {
+		if _, err := os.Lstat(filepath.Join(backup, rel)); !os.IsNotExist(err) {
+			t.Errorf("non-regular %s copied into the backup: %v", rel, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(real, "compose.yaml")); err != nil {
+		t.Errorf("backup touched the link target: %v", err)
 	}
 }
