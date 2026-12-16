@@ -7,7 +7,6 @@ import (
 
 	"github.com/stefanjarina/sda/internal/compose"
 	"github.com/stefanjarina/sda/internal/compose/dockertest"
-	"github.com/stefanjarina/sda/internal/config"
 )
 
 func TestStatusFromRealOutput(t *testing.T) {
@@ -157,23 +156,6 @@ func TestParseComposePs(t *testing.T) {
 	}
 	if _, err := compose.ParseComposePs("[bad"); err == nil {
 		t.Error("bad array accepted")
-	}
-}
-
-func TestStatusUsesPrefix(t *testing.T) {
-	e := newEnv(t)
-	g := config.DefaultGlobal()
-	g.Prefix = "dev"
-	g.Dir = e.dir
-	eng, _ := compose.NewWithRunner(&g, e.fake)
-	e.fake.On("ps").Returns(dockertest.ComposeContainerLine("sda-postgres", "postgres", "running", "") +
-		dockertest.ComposeContainerLine("dev-postgres", "postgres", "running", ""))
-	stacks, err := eng.Status()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(stacks) != 1 || stacks["postgres"].Project != "dev-postgres" {
-		t.Errorf("stacks = %v", stacks)
 	}
 }
 

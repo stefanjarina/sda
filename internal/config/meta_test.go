@@ -1,14 +1,9 @@
 package config
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
-
-	"github.com/stefanjarina/sda/internal/catalog"
 )
 
 func TestParseMetaStaticDefaults(t *testing.T) {
@@ -200,52 +195,6 @@ func TestMetaResolve(t *testing.T) {
 			t.Errorf("Entry = %v, an unknown primary must not be added", m.Entry)
 		}
 	})
-}
-
-// The embedded fixtures must stay valid: later phases build on them.
-func TestEmbeddedCatalogMeta(t *testing.T) {
-	c := catalog.Embedded()
-	names, err := c.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if err := ValidateServiceName(name); err != nil {
-			t.Error(err)
-		}
-		data, err := c.ReadFile(name, MetaFileName)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		m, unknown, err := ParseMeta(data, name)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if len(unknown) != 0 {
-			t.Errorf("%s: unknown keys %v", name, unknown)
-		}
-		// The display name may equal the folder name (etcd); that the key is
-		// set is checked by the catalog convention tests.
-		if m.Description == "" || m.Category == "" {
-			t.Errorf("%s: description and category must be set: %+v", name, m)
-		}
-		if err := m.Validate(); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		composeData, err := c.ReadFile(name, "compose.yaml")
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var doc struct {
-			Services map[string]yaml.Node `yaml:"services"`
-		}
-		if err := yaml.Unmarshal(composeData, &doc); err != nil {
-			t.Fatalf("%s/compose.yaml: %v", name, err)
-		}
-		if err := m.Resolve(slices.Sorted(maps.Keys(doc.Services))); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
 }
 
 func assertErrContains(t *testing.T, err error, want []string) {

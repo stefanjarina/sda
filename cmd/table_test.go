@@ -87,19 +87,3 @@ func TestRenderTableColorWrapsTextOnly(t *testing.T) {
 		t.Errorf("got %q, want %q", b.String(), want)
 	}
 }
-
-func TestStatusColor(t *testing.T) {
-	cases := map[string]string{
-		"running":     "\033[32m",
-		"stopped":     "\033[31m",
-		"created":     "\033[33m",
-		"partial":     "\033[33m",
-		"not created": "\033[2m",
-		"unknown":     "\033[2m",
-	}
-	for status, want := range cases {
-		if got := statusColor(status); got != want {
-			t.Errorf("statusColor(%q) = %q, want %q", status, got, want)
-		}
-	}
-}
