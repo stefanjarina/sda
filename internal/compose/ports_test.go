@@ -322,3 +322,214 @@ func TestPersist(t *testing.T) {
 		t.Errorf("SDA_PASSWORD = %q after Persist", v)
 	}
 }
+
+// stubStackModels scripts the stack's models with web publishing 8080 and
+// api publishing 8081, both through variables; the resolved model is the
+// same before and after a remap (the tests assert the remaps, not the
+// re-resolved ports).
+func stubStackModels(fake *dockertest.FakeRunner) {
+	fake.On("compose", "config", "--format", "json", "--no-interpolate").
+		Returns(`{"services":{"web":{"ports":["${SDA_PORT_WEB_80:-8080}:80"]},"api":{"ports":["${SDA_PORT_API_3000:-8081}:3000"]}}}`)
+	fake.On("compose", "config", "--format", "json").
+		Returns(`{"services":{"web":{"ports":[{"target":80,"published":"8080","protocol":"tcp"}]},"api":{"ports":[{"target":3000,"published":"8081","protocol":"tcp"}]}}}`)
+}
+
+// A remapped port skips the ports the same stack publishes: web's 8080 is
+// taken, 8081 is free on the host but api publishes it.
+func TestResolvePortsSkipsPortsOfSameStack(t *testing.T) {
+	e := newEnv(t)
+	p := e.prepare("stack", nil)
+	stubStackModels(e.fake)
+	holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "web", "running", "0.0.0.0:8080->80/tcp"))
+
+	_, remaps, err := e.engine.ResolvePorts(p, config.PortConflictIncrement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := compose.Remap{Member: "web", Container: 80, From: 8080, To: 8082, Var: "SDA_PORT_WEB_80"}
+	if len(remaps) != 1 || remaps[0] != want {
+		t.Errorf("remaps = %+v, want [%+v]", remaps, want)
+	}
+	if got := readOverrideEnv(t, e, "stack"); got != config.EnvFileHeader+"\nSDA_PORT_WEB_80=8082\n" {
+		t.Errorf("override.env = %q", got)
+	}
+}
+
+// Two clashing ports of one stack never get the same host port: the first
+// remap claims its port before the second is picked.
+func TestResolvePortsTwoClashesGetDistinctPorts(t *testing.T) {
+	for _, strategy := range []string{config.PortConflictIncrement, config.PortConflictRandom} {
+		t.Run(strategy, func(t *testing.T) {
+			e := newEnv(t)
+			p := e.prepare("stack", nil)
+			stubStackModels(e.fake)
+			holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "web", "running", "0.0.0.0:8080-8081->80-81/tcp"))
+			// random: the OS hands out the same port every time.
+			e.engine.FreePort = func() (int, error) { return 40000, nil }
+
+			_, remaps, err := e.engine.ResolvePorts(p, strategy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(remaps) != 2 {
+				t.Fatalf("remaps = %+v, want 2", remaps)
+			}
+			if remaps[0].To == remaps[1].To {
+				t.Errorf("both ports remapped to %d", remaps[0].To)
+			}
+			// Members are checked in name order: api (8081), then web (8080).
+			want := map[string]map[string]int{
+				// increment: api skips the taken 8081 to 8082; web skips 8081
+				// (taken) and 8082 (claimed by api) to 8083.
+				config.PortConflictIncrement: {"api": 8082, "web": 8083},
+				// random: api gets 40000; web's 20 draws all hit the claimed
+				// 40000, so it falls back to increment.
+				config.PortConflictRandom: {"api": 40000, "web": 8082},
+			}[strategy]
+			for _, r := range remaps {
+				if r.To != want[r.Member] {
+					t.Errorf("%s remapped to %d, want %d", r.Member, r.To, want[r.Member])
+				}
+			}
+		})
+	}
+}
+
+// Random retries FreePort 20 times, then falls back to increment.
+func TestResolvePortsRandomFallsBackToIncrement(t *testing.T) {
+	e := newEnv(t)
+	p := e.prepare("postgres", nil)
+	stubPostgresModels(t, e.fake, "5433")
+	holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "db", "running", "0.0.0.0:5432->5432/tcp"))
+	calls := 0
+	e.engine.FreePort = func() (int, error) { calls++; return 40000 + calls, nil }
+	// Every port FreePort hands out is taken by the time it is checked.
+	e.engine.HostPortInUse = func(_ string, port int) bool { return port > 40000 }
+
+	_, remaps, err := e.engine.ResolvePorts(p, config.PortConflictRandom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 20 {
+		t.Errorf("FreePort called %d times, want 20", calls)
+	}
+	if len(remaps) != 1 || remaps[0].To != 5433 {
+		t.Errorf("remaps = %+v, want 5433", remaps)
+	}
+}
+
+func TestResolvePortsFreePortError(t *testing.T) {
+	e := newEnv(t)
+	p := e.prepare("postgres", nil)
+	stubPostgresModels(t, e.fake, "5433")
+	holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "db", "running", "0.0.0.0:5432->5432/tcp"))
+	boom := errors.New("no ports left")
+	e.engine.FreePort = func() (int, error) { return 0, boom }
+
+	_, remaps, err := e.engine.ResolvePorts(p, config.PortConflictRandom)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want %v", err, boom)
+	}
+	if remaps != nil {
+		t.Errorf("remaps %+v returned with an error", remaps)
+	}
+	if got := readOverrideEnv(t, e, "postgres"); got != "" {
+		t.Errorf("override.env written on error: %q", got)
+	}
+}
+
+func TestResolvePortsIncrementExhausted(t *testing.T) {
+	tests := []struct {
+		name, published, want string
+		maxProbe              int
+	}{
+		{"window", "5432", "no free host port for postgres:5432 in 5433-5532", 5532},
+		// The window crosses 65535: ports above it are never tried.
+		{"top of range", "65500", "no free host port for postgres:5432 in 65501-65600", 65535},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			p := e.prepare("postgres", nil)
+			data, err := os.ReadFile(fixture("postgres-config.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.fake.On("compose", "config", "--format", "json").
+				Returns(strings.Replace(string(data), `"published": "5432"`, `"published": "`+tt.published+`"`, 1))
+			e.fake.On("compose", "config", "--format", "json", "--no-interpolate").ReturnsFile(fixture("postgres-config-raw.json"))
+			maxProbed := 0
+			e.engine.HostPortInUse = func(_ string, port int) bool {
+				maxProbed = max(maxProbed, port)
+				return true
+			}
+
+			_, _, err = e.engine.ResolvePorts(p, config.PortConflictIncrement)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+			if maxProbed != tt.maxProbe {
+				t.Errorf("highest port probed = %d, want %d", maxProbed, tt.maxProbe)
+			}
+			if got := readOverrideEnv(t, e, "postgres"); got != "" {
+				t.Errorf("override.env written: %q", got)
+			}
+		})
+	}
+}
+
+// A service-level portConflict points the hint at the service's sda.yaml.
+func TestResolvePortsFailHintNamesServiceMeta(t *testing.T) {
+	e := newEnv(t)
+	write(t, filepath.Join(e.svcDir("stack"), config.MetaFileName), stackMeta+"portConflict: fail\n")
+	p := e.prepare("stack", nil)
+	stubStackModels(e.fake)
+	holdPorts(e.fake, dockertest.ComposeContainerLine("myapp", "web", "running", "0.0.0.0:8080->80/tcp"))
+
+	_, _, err := e.engine.ResolvePorts(p, p.Meta.PortConflictOr(e.global.PortConflict))
+	want := "port 8080 is used by container myapp-web-1. Use --port 8081:80, or set portConflict: increment in " +
+		filepath.Join(e.svcDir("stack"), config.MetaFileName)
+	if err == nil || err.Error() != want {
+		t.Errorf("err\n got %v\nwant %s", err, want)
+	}
+}
+
+// Without TCP ports there is nothing to check: docker ps is not run.
+func TestResolvePortsNoTCPPortsSkipsPs(t *testing.T) {
+	e := newEnv(t)
+	p := e.prepare("stack", nil)
+	e.fake.On("compose", "config", "--format", "json", "--no-interpolate").
+		Returns(`{"services":{"web":{"ports":["${SDA_DNS:-53}:53/udp"]}}}`)
+	e.fake.On("compose", "config", "--format", "json").
+		Returns(`{"services":{"web":{"ports":[{"target":53,"published":"53","protocol":"udp"}]}}}`)
+	e.engine.HostPortInUse = func(string, int) bool { t.Error("host port probed"); return true }
+
+	ports, remaps, err := e.engine.ResolvePorts(p, config.PortConflictFail)
+	if err != nil || remaps != nil || len(ports) != 1 || ports[0].Protocol != "udp" {
+		t.Errorf("ports %+v remaps %+v err %v", ports, remaps, err)
+	}
+	if e.fake.Called("ps") {
+		t.Errorf("docker ps run without TCP ports: %v", e.fake.Commands())
+	}
+}
+
+func TestPortConflictString(t *testing.T) {
+	tests := []struct {
+		c    compose.PortConflict
+		want string
+	}{
+		{compose.PortConflict{Port: compose.PublishedPort{Host: 5432}, Service: "pg", Container: "sda-pg-pg-1"}, "port 5432 is used by sda service pg"},
+		{compose.PortConflict{Port: compose.PublishedPort{Host: 8080}, Container: "plain"}, "port 8080 is used by container plain"},
+		{compose.PortConflict{Port: compose.PublishedPort{Host: 8080, HostIP: "127.0.0.1"}, Container: "plain"}, "port 127.0.0.1:8080 is used by container plain"},
+		{compose.PortConflict{Port: compose.PublishedPort{Host: 8080, HostIP: "::1"}}, "port [::1]:8080 is used by a process on the host"},
+	}
+	for _, tt := range tests {
+		if got := tt.c.String(); got != tt.want {
+			t.Errorf("String() = %q, want %q", got, tt.want)
+		}
+	}
+	err := &compose.PortConflictError{Conflicts: []compose.PortConflict{tests[0].c, tests[1].c}}
+	if got := err.Error(); got != "port 5432 is used by sda service pg; port 8080 is used by container plain" {
+		t.Errorf("Error() without hint = %q", got)
+	}
+}
