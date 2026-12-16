@@ -146,6 +146,18 @@ func TestCompleteDescriptions(t *testing.T) {
 	if !strings.Contains(stdout, "postgres\tRelational database [running]") {
 		t.Errorf("stdout lacks the described entry:\n%s", stdout)
 	}
+
+	// Primary member of a multi-member stack carries the \tprimary description.
+	resetRunState()
+	stdout, _ = captureOutput(t, func() {
+		execute(newRootCmd(), []string{"__complete", "connect", "--config", h.cfgPath, "stack", ""})
+	})
+	if !strings.Contains(stdout, "web\tprimary\n") {
+		t.Errorf("stdout lacks primary description:\n%s", stdout)
+	}
+	if strings.Contains(stdout, "api\tprimary") || strings.Contains(stdout, "db\tprimary") {
+		t.Errorf("non-primary member marked primary:\n%s", stdout)
+	}
 }
 
 func TestCompleteDockerDownOffersInstalled(t *testing.T) {
@@ -202,6 +214,10 @@ func TestCompleteConfigCatalogNames(t *testing.T) {
 	if slices.Contains(got, "postgres") || !slices.Contains(got, "redis") || slices.Contains(got, "stack") {
 		t.Errorf("config diff completions = %v", got)
 	}
+	got, _ = h.complete("config", "reset", "postgres", "")
+	if slices.Contains(got, "postgres") || !slices.Contains(got, "redis") || slices.Contains(got, "stack") {
+		t.Errorf("config reset completions = %v", got)
+	}
 	got, _ = h.complete("config", "edit", "q")
 	expectNames(t, got, "qdrant")
 }
@@ -218,6 +234,37 @@ func TestCompleteForwardRm(t *testing.T) {
 	expectNames(t, got, "stack")
 	got, _ = h.complete("forward", "rm", "stack", "")
 	expectNames(t, got, "api", "db")
+	// 3rd-arg port completion with description.
+	got, directive := h.complete("forward", "rm", "stack", "db", "")
+	expectNames(t, got, "5432")
+	if directive != noFileComp {
+		t.Errorf("directive = %q, want %q", directive, noFileComp)
+	}
+	resetRunState()
+	stdout, _ := captureOutput(t, func() {
+		execute(newRootCmd(), []string{"__complete", "--config", h.cfgPath, "forward", "rm", "stack", "db", ""})
+	})
+	if !strings.Contains(stdout, "5432\t127.0.0.1:15432 -> db:5432") {
+		t.Errorf("port completion lacks description:\n%s", stdout)
+	}
+	// --all suppresses completions, and no 4th arg is completed.
+	for _, args := range [][]string{{"forward", "rm", "--all", ""}, {"forward", "rm", "stack", "db", "5432", ""}} {
+		got, directive = h.complete(args...)
+		expectNames(t, got)
+		if directive != noFileComp {
+			t.Errorf("%v: directive = %q, want %q", args, directive, noFileComp)
+		}
+	}
+}
+
+func TestCompleteBrokenConfigIsNoOp(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.cfgPath, "prefix: [broken\n")
+	got, directive := h.complete("stop", "")
+	expectNames(t, got)
+	if directive != noFileComp {
+		t.Errorf("directive = %q, want %q", directive, noFileComp)
+	}
 }
 
 func TestCompleteFormatFlag(t *testing.T) {
