@@ -37,7 +37,7 @@ func TestParseGlobalValuesAndUnknownKeys(t *testing.T) {
 prefix: dev
 defaultNetwork: devnet
 defaultPassword: secret
-portConflict: increment
+portConflict: fail
 portConflit: random
 services:
   - name: postgres
@@ -46,12 +46,17 @@ services:
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Global{Prefix: "dev", Network: "devnet", Password: "secret", PortConflict: PortConflictIncrement}
+	want := Global{Prefix: "dev", Network: "devnet", Password: "secret", PortConflict: PortConflictFail}
 	if g != want {
 		t.Errorf("got %+v, want %+v", g, want)
 	}
 	if !slices.Equal(unknown, []string{"portConflit", "services"}) {
 		t.Errorf("unknown = %v", unknown)
+	}
+
+	g2, unknown2, err := ParseGlobal([]byte("portConflict: random\n"))
+	if err != nil || len(unknown2) != 0 || g2.PortConflict != PortConflictRandom {
+		t.Errorf("portConflict: random -> %+v unknown=%v err=%v", g2, unknown2, err)
 	}
 }
 
@@ -179,6 +184,45 @@ func TestValidateServiceName(t *testing.T) {
 		}
 		if errors.Is(err, ErrReservedName) != tt.reserved {
 			t.Errorf("ValidateServiceName(%q) reserved = %v, want %v", tt.name, errors.Is(err, ErrReservedName), tt.reserved)
+		}
+	}
+}
+
+func TestGlobalValidateAggregatesErrors(t *testing.T) {
+	g := Global{Prefix: "BAD-", Network: "-bad", PortConflict: "nope"}
+	err := g.Validate()
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for _, want := range []string{"prefix", "defaultNetwork", "portConflict"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
+}
+
+func TestValidateNetworkName(t *testing.T) {
+	tests := []struct {
+		name string
+		ok   bool
+	}{
+		{"simple-docker-apps", true},
+		{"ab", true},
+		{"My_Net.1", true},
+		{"0a", true},
+		{"a-", true},
+		{"", false},
+		{"a", false},
+		{"-net", false},
+		{"_net", false},
+		{".net", false},
+		{"net work", false},
+		{"net/1", false},
+	}
+	for _, tt := range tests {
+		err := ValidateNetworkName(tt.name)
+		if (err == nil) != tt.ok {
+			t.Errorf("ValidateNetworkName(%q) = %v, want ok=%v", tt.name, err, tt.ok)
 		}
 	}
 }

@@ -56,13 +56,33 @@ func TestSplitArgs(t *testing.T) {
 			input:    `  redis-cli   -a  {{.PASSWORD}}  `,
 			expected: []string{"redis-cli", "-a", "{{.PASSWORD}}"},
 		},
+		{
+			name:     "tabs as delimiters",
+			input:    "cmd\t--flag\tval",
+			expected: []string{"cmd", "--flag", "val"},
+		},
+		{
+			name:     "nested quotes",
+			input:    `echo "it's ok" 'say "hi"'`,
+			expected: []string{"echo", "it's ok", `say "hi"`},
+		},
+		{
+			name:     "backslashes preserved literally",
+			input:    `"C:\Program Files\tool.exe" --path C:\a\b --quoted 'x\y'`,
+			expected: []string{`C:\Program Files\tool.exe`, "--path", `C:\a\b`, "--quoted", `x\y`},
+		},
+		{
+			name:     "empty quoted tokens",
+			input:    `cmd "" ''`,
+			expected: []string{"cmd", "", ""},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := splitArgs(tt.input)
+			result := SplitArgs(tt.input)
 			if !reflect.DeepEqual(result, tt.expected) {
-				t.Errorf("splitArgs(%q) = %#v, want %#v", tt.input, result, tt.expected)
+				t.Errorf("SplitArgs(%q) = %#v, want %#v", tt.input, result, tt.expected)
 			}
 		})
 	}

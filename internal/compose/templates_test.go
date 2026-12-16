@@ -137,16 +137,23 @@ func TestUsesPassword(t *testing.T) {
 }
 
 func TestDockerHostName(t *testing.T) {
-	t.Setenv("DOCKER_HOST", "")
-	if got := compose.DockerHostName(); got != "localhost" {
-		t.Errorf("local: %s", got)
+	tests := []struct {
+		host string
+		want string
+	}{
+		{"", "localhost"},
+		{"tcp://build-box:2375", "build-box"},
+		{"ssh://user@remote-box:22", "remote-box"},
+		{"ssh://remote-box", "remote-box"},
+		{"unix:///var/run/docker.sock", "localhost"},
+		{"npipe:////./pipe/docker_engine", "localhost"},
+		{"tcp://[bad", "localhost"},
+		{"://invalid", "localhost"},
 	}
-	t.Setenv("DOCKER_HOST", "tcp://build-box:2375")
-	if got := compose.DockerHostName(); got != "build-box" {
-		t.Errorf("tcp: %s", got)
-	}
-	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
-	if got := compose.DockerHostName(); got != "localhost" {
-		t.Errorf("unix: %s", got)
+	for _, tt := range tests {
+		t.Setenv("DOCKER_HOST", tt.host)
+		if got := compose.DockerHostName(); got != tt.want {
+			t.Errorf("DOCKER_HOST=%q: got %q, want %q", tt.host, got, tt.want)
+		}
 	}
 }

@@ -396,6 +396,15 @@ func TestInstall(t *testing.T) {
 		t.Errorf("Install(removed db) = %v, %v", installed, err)
 	}
 
+	// dropped (in manifest, not in catalog, not on disk)
+	must(t, os.RemoveAll(ServiceDir(dir, "cache")))
+	if st := stateOf(t, s, "cache"); st != StateDropped {
+		t.Fatalf("cache state = %s, want dropped", st)
+	}
+	if installed, err := s.Install("cache"); installed || !errors.Is(err, ErrUnknownService) {
+		t.Errorf("Install(dropped cache) = %v, %v; want false, ErrUnknownService", installed, err)
+	}
+
 	// not in the catalog
 	if _, err := s.Install("nope"); !errors.Is(err, ErrUnknownService) {
 		t.Errorf("Install(nope) error = %v", err)
@@ -418,6 +427,23 @@ func TestRequireInstalled(t *testing.T) {
 	}
 	if want := "Service 'queue' is not installed (sda ls --catalog; install with sda up queue)"; err.Error() != want {
 		t.Errorf("message = %q", err)
+	}
+	// removed (in catalog and manifest, folder deleted)
+	must(t, os.RemoveAll(ServiceDir(dir, "db")))
+	if st := stateOf(t, s, "db"); st != StateRemoved {
+		t.Fatalf("db state = %s, want removed", st)
+	}
+	err = s.RequireInstalled("db")
+	if !errors.As(err, &notInstalled) || notInstalled.Name != "db" {
+		t.Errorf("removed db: %v, want NotInstalledError for db", err)
+	}
+	// dropped (in manifest only, folder deleted)
+	must(t, os.RemoveAll(ServiceDir(dir, "cache")))
+	if st := stateOf(t, s, "cache"); st != StateDropped {
+		t.Fatalf("cache state = %s, want dropped", st)
+	}
+	if err := s.RequireInstalled("cache"); !errors.Is(err, ErrUnknownService) {
+		t.Errorf("dropped cache: %v, want ErrUnknownService", err)
 	}
 	if err := s.RequireInstalled("nope"); !errors.Is(err, ErrUnknownService) {
 		t.Errorf("nope: %v", err)
@@ -638,5 +664,83 @@ func TestBackupFollowsSymlinkedServiceFolder(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(real, "compose.yaml")); err != nil {
 		t.Errorf("backup touched the link target: %v", err)
+	}
+}
+
+func TestMaterializeAndStateNestedSubdirs(t *testing.T) {
+	catV1 := catalog.New(fstest.MapFS{
+		"stack/compose.yaml":         {Data: []byte(composeV1)},
+		"stack/conf/api/kong.yml":    {Data: []byte("services: []\n")},
+		"stack/conf/db/init/01.sql":  {Data: []byte("SELECT 1;\n")},
+	})
+	catV2 := catalog.New(fstest.MapFS{
+		"stack/compose.yaml":         {Data: []byte(composeV1)},
+		"stack/conf/api/kong.yml":    {Data: []byte("services: [a]\n")},
+		"stack/conf/db/init/02.sql":  {Data: []byte("SELECT 2;\n")},
+	})
+
+	dir := t.TempDir()
+	s := openStore(t, dir, catV1)
+	must(t, s.Materialize("stack"))
+	must(t, s.Save())
+
+	svcDir := ServiceDir(dir, "stack")
+	for rel, want := range map[string]string{
+		"compose.yaml":        composeV1,
+		"conf/api/kong.yml":   "services: []\n",
+		"conf/db/init/01.sql": "SELECT 1;\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(svcDir, filepath.FromSlash(rel)))
+		if err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", rel, got, err, want)
+		}
+	}
+	if st := stateOf(t, openStore(t, dir, catV1), "stack"); st != StateCurrent {
+		t.Errorf("after materialize: %s, want current", st)
+	}
+
+	// Editing a nested file marks the service modified.
+	editFile(t, dir, "services/stack/conf/api/kong.yml", "edited\n")
+	if st := stateOf(t, openStore(t, dir, catV1), "stack"); st != StateModified {
+		t.Errorf("nested file edited: %s, want modified", st)
+	}
+	if st := stateOf(t, openStore(t, dir, catV2), "stack"); st != StateConflict {
+		t.Errorf("nested file edited + catalog changed: %s, want conflict", st)
+	}
+
+	// Restoring and upgrading via catV2: outdated -> Materialize updates changed,
+	// adds new nested file, and deletes untouched obsolete nested file.
+	editFile(t, dir, "services/stack/conf/api/kong.yml", "services: []\n")
+	s2 := openStore(t, dir, catV2)
+	if st := stateOf(t, s2, "stack"); st != StateOutdated {
+		t.Errorf("nested catalog upgrade: %s, want outdated", st)
+	}
+	must(t, s2.Materialize("stack"))
+	must(t, s2.Save())
+
+	if got, err := os.ReadFile(filepath.Join(svcDir, "conf", "api", "kong.yml")); err != nil || string(got) != "services: [a]\n" {
+		t.Errorf("kong.yml = %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(svcDir, "conf", "db", "init", "02.sql")); err != nil || string(got) != "SELECT 2;\n" {
+		t.Errorf("02.sql = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(svcDir, "conf", "db", "init", "01.sql")); !os.IsNotExist(err) {
+		t.Errorf("obsolete nested file 01.sql was not removed: %v", err)
+	}
+	if st := stateOf(t, openStore(t, dir, catV2), "stack"); st != StateCurrent {
+		t.Errorf("after nested upgrade: %s, want current", st)
+	}
+}
+
+func TestStatesWhenServicesDirMissingOrFile(t *testing.T) {
+	// Missing services/ directory: catalog entries report StateNew without error.
+	dir := t.TempDir()
+	s := openStore(t, dir, catalogV1())
+	assertStates(t, s, map[string]State{"db": StateNew, "cache": StateNew})
+
+	// services/ is a regular file: States returns a non-ErrNotExist error.
+	writeFiles(t, dir, map[string]string{ServicesDirName: "not a directory\n"})
+	if _, err := s.States(); err == nil {
+		t.Error("States() succeeded although services/ is a regular file")
 	}
 }
