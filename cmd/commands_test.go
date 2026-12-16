@@ -182,6 +182,7 @@ func TestUpFlagsPersistAndJSON(t *testing.T) {
 func TestUpFlagValidation(t *testing.T) {
 	h := newHarness(t)
 	h.run("up", "postgres", "--volumes").expect(t, 1).errContains(t, "--volumes requires --recreate")
+	h.run("up", "postgres", "--version", "").expect(t, 1).errContains(t, "--version must not be empty")
 	h.run("up", "postgres", "--port", "nope").expect(t, 1).errContains(t, "invalid --port")
 	h.run("up", "postgres", "-e", "NOEQUALS").expect(t, 1).errContains(t, "invalid --env")
 	h.run("up", "postgres", "-n", "-bad").expect(t, 1).errContains(t, "--network")
@@ -277,6 +278,28 @@ func TestUpRecreateVolumes(t *testing.T) {
 		t.Errorf("expected up --force-recreate after down --volumes (downIdx=%d, upIdx=%d): %v", downIdx, upIdx, h.fake.Commands())
 	}
 	h.run("up", "postgres", "--recreate", "--volumes", "--json").jsonError(t, "--json requires -y")
+
+	// Existing stack with 0 volumes uses the "(it has no volumes)" prompt.
+	h.fake.On("volume", "ls").Returns("")
+	h.answer(true)
+	h.run("up", "postgres", "--recreate", "--volumes").ok(t)
+	if got := h.prompts[len(h.prompts)-1]; got != "Recreate service 'postgres' (it has no volumes)? (Y/n): " {
+		t.Errorf("prompt = %q", got)
+	}
+
+	// Not-created stack skips the confirmation prompt (even in --json without -y)
+	// and does not run down or --force-recreate.
+	h2 := newHarness(t)
+	res := h2.run("up", "postgres", "--recreate", "--volumes", "--json").ok(t)
+	if doc := decodeJSON[upResult](t, res.stdout); !doc.Created || !doc.Started {
+		t.Errorf("doc = %+v", doc)
+	}
+	if len(h2.prompts) != 0 {
+		t.Errorf("unexpected prompts = %q", h2.prompts)
+	}
+	if h2.fake.Called("down") || h2.fake.Called("up", "--force-recreate") {
+		t.Errorf("not-created stack ran down or --force-recreate: %v", h2.fake.Commands())
+	}
 }
 
 func TestUpPortConflict(t *testing.T) {
@@ -350,12 +373,34 @@ func TestUpInstallsCatalogService(t *testing.T) {
 	}
 }
 
+func TestUpEndpointRenderFailureWarns(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.svcFile("postgres", "sda.yaml"), "endpoints:\n  - url: 'x://{{port 1}}'\n")
+	h.run("up", "postgres").expect(t, 0).
+		contains(t, "Service 'postgres' created and started\n").
+		errContains(t, "warning: endpoint default")
+
+	res := h.run("up", "postgres", "--json").ok(t)
+	doc := decodeJSON[upResult](t, res.stdout)
+	if len(doc.Warnings) != 1 || !strings.Contains(doc.Warnings[0], "endpoint default") {
+		t.Errorf("warnings = %q", doc.Warnings)
+	}
+	if len(doc.Endpoints) != 0 {
+		t.Errorf("endpoints = %+v", doc.Endpoints)
+	}
+}
+
 func TestUpWithoutServiceListsInstalled(t *testing.T) {
 	h := newHarness(t)
 	h.status()
 	res := h.run("up").ok(t)
 	if !strings.Contains(res.stdout, "postgres") || !strings.Contains(res.stdout, "DESCRIPTION") {
 		t.Errorf("stdout = %q", res.stdout)
+	}
+	resJSON := h.run("up", "--json").ok(t)
+	items := decodeJSON[[]lsItem](t, resJSON.stdout)
+	if len(items) != 3 || items[0].Name != "stack" || items[1].Name != "postgres" || items[2].Name != "redis" {
+		t.Errorf("items = %+v", items)
 	}
 	if h.fake.Called("up") {
 		t.Error("bare up must not start anything")
@@ -516,16 +561,88 @@ func TestRm(t *testing.T) {
 		t.Error("rm must keep the service folder")
 	}
 	h.run("rm", "postgres", "--json").jsonError(t, "--json requires -y")
+
+	res := h.run("rm", "postgres", "-y", "--json").ok(t)
+	if doc := decodeJSON[map[string]any](t, res.stdout); doc["ok"] != true || doc["message"] != "Service 'postgres' removed" {
+		t.Errorf("json = %+v", doc)
+	}
+
+	h.fake.On("volume", "ls").Returns("")
+	h.answer(true)
+	h.run("rm", "postgres", "--volumes").ok(t).contains(t, "Service 'postgres' removed")
+	if got := h.prompts[len(h.prompts)-1]; got != "Remove service 'postgres' (it has no volumes)? (Y/n): " {
+		t.Errorf("prompt = %q", got)
+	}
+}
+
+func TestRmRemovesForwards(t *testing.T) {
+	t.Run("single", func(t *testing.T) {
+		h := newHarness(t)
+		h.stack("stack", container("stack", "web", "running", ""))
+		h.fake.On("ps", "label=sda.forward=true").Returns(
+			forwardLine("stack", "db", 5432, 5433) + forwardLine("postgres", "postgres", 5432, 15432))
+		h.run("rm", "stack", "-y").ok(t)
+		rm := h.fake.CallsWith("rm", "-f")
+		if len(rm) != 1 || !slices.Contains(rm[0].Args, "sda-forward-stack-db-5432") || slices.Contains(rm[0].Args, "sda-forward-postgres-postgres-5432") {
+			t.Errorf("rm calls = %v", rm)
+		}
+	})
+	t.Run("bulk", func(t *testing.T) {
+		h := newHarness(t)
+		h.status(
+			container("stack", "web", "running", ""),
+			container("postgres", "postgres", "exited", ""),
+		)
+		h.fake.On("ps", "label=sda.forward=true").Returns(
+			forwardLine("stack", "db", 5432, 5433) + forwardLine("postgres", "postgres", 5432, 15432))
+		h.run("rm", "--running", "-y").ok(t)
+		rm := h.fake.CallsWith("rm", "-f")
+		if len(rm) != 1 || !slices.Contains(rm[0].Args, "sda-forward-stack-db-5432") || slices.Contains(rm[0].Args, "sda-forward-postgres-postgres-5432") {
+			t.Errorf("rm calls = %v", rm)
+		}
+	})
+	t.Run("forward cleanup failure warns", func(t *testing.T) {
+		h := newHarness(t)
+		h.stack("stack", container("stack", "web", "running", ""))
+		h.fake.On("ps", "label=sda.forward=true").Fails("boom")
+		h.run("rm", "stack", "-y").expect(t, 0).
+			contains(t, "Service 'stack' removed").
+			errContains(t, "warning: failed to remove the forwards of 'stack':")
+	})
 }
 
 func TestRmOrphan(t *testing.T) {
 	h := newHarness(t)
 	h.run("rm", "gone", "-y").expect(t, 1).errContains(t, "Unknown service 'gone'")
 	h.stack("gone", container("gone", "app", "exited", ""))
-	h.run("rm", "gone", "-y").ok(t).contains(t, "Service 'gone' removed")
-	if !h.fake.Called("compose", "-p", "sda-gone", "down", "--remove-orphans") {
+
+	h.answer(false)
+	h.run("rm", "gone").expect(t, 0)
+	if len(h.prompts) != 1 || h.prompts[0] != "Remove service 'gone'? (Y/n): " {
+		t.Errorf("prompts = %q", h.prompts)
+	}
+	if h.fake.Called("down") {
+		t.Error("declined orphan rm still called down")
+	}
+
+	h.answer(true)
+	h.run("rm", "gone").ok(t).contains(t, "Service 'gone' removed")
+	down := h.fake.CallsWith("sda-gone", "down")
+	if len(down) != 1 || !down[0].HasInOrder("compose", "-p", "sda-gone", "down", "--remove-orphans") || slices.Contains(down[0].Args, "--volumes") {
+		t.Errorf("down = %v", down)
+	}
+
+	h.fake.On("volume", "ls").Returns("sda-gone_data\n")
+	h.answer(true)
+	h.run("rm", "gone", "--volumes").ok(t).contains(t, "Service 'gone' removed")
+	if got := h.prompts[len(h.prompts)-1]; got != "Remove service 'gone' and its volumes (sda-gone_data)? (Y/n): " {
+		t.Errorf("prompt = %q", got)
+	}
+	if !h.fake.Called("compose", "-p", "sda-gone", "down", "--remove-orphans", "--volumes") {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
+
+	h.run("rm", "gone", "-y").ok(t).contains(t, "Service 'gone' removed")
 	h.run("start", "gone").expect(t, 1).errContains(t, "Unknown service 'gone'")
 }
 

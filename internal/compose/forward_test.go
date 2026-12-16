@@ -65,12 +65,33 @@ func TestStartForward(t *testing.T) {
 	if slices.Contains(args, "-d") || !slices.Contains(args, "127.0.0.1:5432:5432") {
 		t.Errorf("attached argv = %q", args)
 	}
+
+	// Real `docker inspect` network JSON fixture: skips the shared network and
+	// picks the project's private network.
+	rp := e.prepare("redis", nil)
+	e.fake.On("ps", "--all", "label=com.docker.compose.project=sda-redis").Returns(
+		dockertest.ComposeContainerLine("sda-redis", "redis", "running", ""))
+	rst, err := e.engine.StackOf("redis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fake.On("inspect", "sda-redis-redis-1").ReturnsFile(fixture("inspect-networks-redis.json"))
+	if _, err := e.engine.StartForward(rp, rst, compose.ForwardOptions{Member: "redis", Port: 6379}); err != nil {
+		t.Fatal(err)
+	}
+	if !lastCall(t, e.fake).HasInOrder("--network", "sdatest-redis_default") {
+		t.Errorf("fixture network not picked: %v", lastCall(t, e.fake).Args)
+	}
 }
 
 func TestStartForwardErrors(t *testing.T) {
 	e := newEnv(t)
 	p := e.prepare("stack", nil)
 
+	if _, err := e.engine.StartForward(p, nil, compose.ForwardOptions{Member: "db", Port: 5432}); err == nil ||
+		err.Error() != "Service 'stack' is not running (sda up stack)" {
+		t.Errorf("nil stack: %v", err)
+	}
 	notCreated := &compose.Stack{Service: "stack", State: compose.StateNotCreated}
 	if _, err := e.engine.StartForward(p, notCreated, compose.ForwardOptions{Member: "db", Port: 5432}); err == nil ||
 		err.Error() != "Service 'stack' is not running (sda up stack)" {
@@ -133,6 +154,19 @@ func TestStartForwardPortConflict(t *testing.T) {
 	if ready == nil || ready.HostPort != 5433 {
 		t.Errorf("OnReady got %+v, want the resolved host port 5433", ready)
 	}
+
+	// PortConflictRandom on a local daemon uses FreePort (49152 first in NewWithRunner).
+	fwd, err = e.engine.StartForward(p, st, compose.ForwardOptions{Member: "db", Port: 5432, Strategy: config.PortConflictRandom})
+	if err != nil || fwd.HostPort != 49152 {
+		t.Errorf("random (local): %+v %v", fwd, err)
+	}
+
+	// PortConflictRandom on a remote daemon falls back to increment.
+	e.engine.DockerIsLocal = func() bool { return false }
+	fwd, err = e.engine.StartForward(p, st, compose.ForwardOptions{Member: "db", Port: 5432, Strategy: config.PortConflictRandom})
+	if err != nil || fwd.HostPort != 5433 {
+		t.Errorf("random (remote): %+v %v", fwd, err)
+	}
 }
 
 func TestListAndRemoveForwards(t *testing.T) {
@@ -160,6 +194,33 @@ func TestListAndRemoveForwards(t *testing.T) {
 		t.Fatalf("removed = %+v, %v", removed, err)
 	}
 	if got := lastCall(t, e.fake).String(); got != "rm -f sda-forward-stack-api-3000 sda-forward-stack-db-5432" {
+		t.Errorf("rm argv = %s", got)
+	}
+
+	// Positive member filter.
+	removed, err = e.engine.RemoveForwards(compose.ForwardFilter{Service: "stack", Member: "api"})
+	if err != nil || len(removed) != 1 || removed[0].Container != "sda-forward-stack-api-3000" {
+		t.Fatalf("member filter = %+v, %v", removed, err)
+	}
+	if got := lastCall(t, e.fake).String(); got != "rm -f sda-forward-stack-api-3000" {
+		t.Errorf("rm argv = %s", got)
+	}
+
+	// Positive service + member + port filter.
+	removed, err = e.engine.RemoveForwards(compose.ForwardFilter{Service: "stack", Member: "db", Port: 5432})
+	if err != nil || len(removed) != 1 || removed[0].Container != "sda-forward-stack-db-5432" {
+		t.Fatalf("port filter = %+v, %v", removed, err)
+	}
+	if got := lastCall(t, e.fake).String(); got != "rm -f sda-forward-stack-db-5432" {
+		t.Errorf("rm argv = %s", got)
+	}
+
+	// Empty filter (--all) removes every forward of this prefix, ignoring others.
+	removed, err = e.engine.RemoveForwards(compose.ForwardFilter{})
+	if err != nil || len(removed) != 3 {
+		t.Fatalf("all filter = %+v, %v", removed, err)
+	}
+	if got := lastCall(t, e.fake).String(); got != "rm -f sda-forward-other-db-5432 sda-forward-stack-api-3000 sda-forward-stack-db-5432" {
 		t.Errorf("rm argv = %s", got)
 	}
 
