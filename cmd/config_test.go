@@ -411,7 +411,7 @@ func TestConfigResetServices(t *testing.T) {
 	}
 	h.run("config", "reset", "stack", "-y").expect(t, 1).errContains(t, "not in the catalog")
 	h.run("config", "reset", "nope", "-y").expect(t, 1).errContains(t, "Unknown service 'nope'")
-	h.run("config", "reset", "qdrant", "--json").expect(t, 1).contains(t, "--json requires -y")
+	h.run("config", "reset", "qdrant", "--json").jsonError(t, "--json requires -y")
 	h.run("config", "reset", "qdrant", "--all").expect(t, 1)
 }
 
