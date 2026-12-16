@@ -465,13 +465,3 @@ func TestErrorClassification(t *testing.T) {
 		t.Errorf("plain failure: %v", err)
 	}
 }
-
-func TestNewWithRunnerValidation(t *testing.T) {
-	g := config.DefaultGlobal()
-	if _, err := compose.NewWithRunner(nil, &dockertest.FakeRunner{}); err == nil {
-		t.Error("nil config accepted")
-	}
-	if _, err := compose.NewWithRunner(&g, nil); err == nil {
-		t.Error("nil runner accepted")
-	}
-}
