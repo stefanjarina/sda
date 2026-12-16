@@ -222,6 +222,9 @@ func newHarness(t *testing.T) *harness {
 		viper.Reset()
 		cfgFile = ""
 		app = nil
+		if len(h.answers) != 0 {
+			t.Errorf("unconsumed prompt answers: %v", h.answers)
+		}
 	})
 	return h
 }

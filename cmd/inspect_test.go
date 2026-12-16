@@ -304,13 +304,13 @@ func TestConnect(t *testing.T) {
 
 	h.stack("postgres", container("postgres", "postgres", "running", ""))
 	h.run("connect", "postgres", "-p", "pw").ok(t)
-	if !h.fake.Called("sda-postgres", "exec", "-T", "postgres", "psql", "-U", "-W", "pw") {
+	if !h.fake.CalledInOrder("sda-postgres", "exec", "-T", "postgres", "psql", "-U", "postgres", "-W", "pw") {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 
 	stackRunning(h)
 	h.run("connect", "stack").ok(t) // first item: db cli
-	if !h.fake.Called("sda-stack", "exec", "db", "psql") {
+	if !h.fake.CalledInOrder("sda-stack", "exec", "-T", "db", "psql", "-U", "postgres") {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 	h.run("connect", "stack", "api").ok(t).contains(t, "Opening http://localhost:3001")
@@ -371,7 +371,7 @@ func TestExec(t *testing.T) {
 
 	h.stack("stack", container("stack", "web", "running", ""), container("stack", "db", "exited", ""))
 	h.run("exec", "stack", "--", "nginx", "-v").ok(t)
-	if !h.fake.Called("sda-stack", "exec", "-T", "web", "nginx", "-v") {
+	if !h.fake.CalledInOrder("sda-stack", "exec", "-T", "web", "nginx", "-v") {
 		t.Errorf("calls = %v", h.fake.Commands())
 	}
 	h.run("exec", "stack", "db", "--", "psql").expect(t, 1).errContains(t, "stack/db is not running")
@@ -479,17 +479,21 @@ func TestForwardLsRm(t *testing.T) {
 	if strings.Contains(res.stdout, "sdax") {
 		t.Error("forwards of another prefix listed")
 	}
-	if items := decodeJSON[[]compose.Forward](t, h.run("forward", "ls", "--json").ok(t).stdout); len(items) != 2 {
-		t.Errorf("items = %+v", items)
+	wantForwards := []compose.Forward{
+		{Service: "stack", Member: "api", Port: 3000, HostPort: 3000, Container: "sda-forward-stack-api-3000"},
+		{Service: "stack", Member: "db", Port: 5432, HostPort: 5433, Container: "sda-forward-stack-db-5432"},
+	}
+	if items := decodeJSON[[]compose.Forward](t, h.run("forward", "ls", "--json").ok(t).stdout); !slices.Equal(items, wantForwards) {
+		t.Errorf("items = %+v, want %+v", items, wantForwards)
 	}
 	h.run("forward", "rm", "stack", "db", "5432").ok(t).contains(t, "Removed forward stack/db (127.0.0.1:5433 -> db:5432)")
 	rm := h.fake.CallsWith("rm", "-f")
-	if len(rm) != 1 || len(rm[0].Args) != 3 {
+	if len(rm) != 1 || !slices.Equal(rm[0].Args, []string{"rm", "-f", "sda-forward-stack-db-5432"}) {
 		t.Errorf("rm = %v", rm)
 	}
 	h.run("forward", "rm", "--all").ok(t)
-	if rm := h.fake.CallsWith("rm", "-f"); len(rm[1].Args) != 4 {
-		t.Errorf("rm --all = %v", rm[1].Args)
+	if rm := h.fake.CallsWith("rm", "-f"); len(rm) != 2 || !slices.Equal(rm[1].Args, []string{"rm", "-f", "sda-forward-stack-api-3000", "sda-forward-stack-db-5432"}) {
+		t.Errorf("rm --all = %v", rm)
 	}
 	h.run("forward", "rm", "stack", "db", "x").expect(t, 1).errContains(t, "invalid port")
 }

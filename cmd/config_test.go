@@ -314,7 +314,21 @@ func TestConfigResetUpgrade(t *testing.T) {
 		t.Errorf("backup = %q", got)
 	}
 	h.run("config", "reset", "-y").ok(t).contains(t, "Nothing to upgrade.")
-	h.run("config", "reset", "--json").expect(t, 0) // nothing to do: no prompt
+	res = h.run("config", "reset", "--json").ok(t) // nothing to do: no prompt
+	doc := decodeJSON[resetResult](t, res.stdout)
+	if doc.Backup != "" || len(doc.Upgraded) != 0 || len(doc.Restored) != 0 || len(doc.Installed) != 0 || doc.Global {
+		t.Errorf("doc = %+v", doc)
+	}
+	wantSkipped := map[string]string{"mysql": "conflict", "postgres": "modified", "qdrant": "modified", "redis": "modified"}
+	if len(doc.Skipped) != len(wantSkipped) {
+		t.Errorf("skipped = %+v, want %v", doc.Skipped, wantSkipped)
+	} else {
+		for _, s := range doc.Skipped {
+			if wantSkipped[s.Name] != s.State {
+				t.Errorf("skipped %+v, want state %q", s, wantSkipped[s.Name])
+			}
+		}
+	}
 }
 
 // A file the catalog adds to an untouched service is upgraded in; the same

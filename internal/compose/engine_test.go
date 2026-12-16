@@ -376,6 +376,9 @@ func TestEnsureNetwork(t *testing.T) {
 	if err != nil || created {
 		t.Errorf("existing network: created=%v err=%v", created, err)
 	}
+	if !e.fake.CalledInOrder("network", "inspect", "simple-docker-apps") {
+		t.Errorf("network not inspected: %v", e.fake.Commands())
+	}
 	if e.fake.Called("network", "create") {
 		t.Error("created an existing network")
 	}
