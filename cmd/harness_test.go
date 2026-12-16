@@ -358,6 +358,27 @@ func (r result) errContains(t *testing.T, wants ...string) result {
 	return r
 }
 
+// jsonError expects exit 1, empty stderr, and a single {"error": ...} JSON
+// object on stdout whose message contains every want.
+func (r result) jsonError(t *testing.T, wants ...string) result {
+	t.Helper()
+	r.expect(t, 1)
+	if r.stderr != "" {
+		t.Errorf("stderr must be empty in JSON mode, got %q", r.stderr)
+	}
+	doc := decodeJSON[map[string]string](t, r.stdout)
+	msg, ok := doc["error"]
+	if !ok || len(doc) != 1 {
+		t.Errorf("stdout must be a single {\"error\": ...} object, got %v", doc)
+	}
+	for _, w := range wants {
+		if !strings.Contains(msg, w) {
+			t.Errorf("JSON error %q lacks %q", msg, w)
+		}
+	}
+	return r
+}
+
 func decodeJSON[T any](t *testing.T, s string) T {
 	t.Helper()
 	var v T

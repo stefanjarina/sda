@@ -109,6 +109,7 @@ func TestLsAvailableWithoutDocker(t *testing.T) {
 		t.Errorf("stdout = %q", res.stdout)
 	}
 	h.run("ls").expect(t, 1).errContains(t, "Docker is not running")
+	h.run("ls", "-f", "json").jsonError(t, "Docker is not running")
 }
 
 func TestLsAvailableSummary(t *testing.T) {
@@ -398,6 +399,10 @@ func TestURL(t *testing.T) {
 	}
 	if !strings.Contains(res.stderr, "not created, showing configured ports") {
 		t.Errorf("stderr = %q", res.stderr)
+	}
+	res = h.run("url", "postgres", "--json").ok(t)
+	if doc := decodeJSON[urlResult](t, res.stdout); doc != (urlResult{Name: "postgres", Endpoint: "db", URL: "postgresql://postgres:Default123++@localhost:5432/postgres"}) {
+		t.Errorf("doc = %+v", doc)
 	}
 
 	stackRunning(h)

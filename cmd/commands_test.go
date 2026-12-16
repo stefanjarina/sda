@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/viper"
+
 	"github.com/stefanjarina/sda/internal/config"
 )
 
@@ -35,6 +37,18 @@ func TestUnknownGlobalKeyWarnsInTextModeOnly(t *testing.T) {
 	h.run("ls").expect(t, 0).errContains(t, "unknown keys (typo?): portconflict")
 	if res := h.run("ls", "--json").expect(t, 0); res.stderr != "" {
 		t.Errorf("JSON mode stderr = %q", res.stderr)
+	}
+}
+
+func TestUnknownMetaKeyWarnsInTextModeOnly(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.svcFile("postgres", "sda.yaml"), pgMeta+"portconflict: random\n")
+	h.stack("postgres", container("postgres", "postgres", "running", ""))
+	h.fake.On("sda-postgres", "ps", "--all", "--format", "json").Returns(composePs("postgres", "postgres", "running", "", pub(5432, 5432)))
+	h.run("url", "postgres").expect(t, 0).errContains(t, "unknown keys (typo?): portconflict")
+	res := h.run("url", "postgres", "--json").ok(t)
+	if doc := decodeJSON[urlResult](t, res.stdout); doc.Name != "postgres" {
+		t.Errorf("doc = %+v", doc)
 	}
 }
 
@@ -74,9 +88,26 @@ func TestUsageErrorHint(t *testing.T) {
 
 func TestJSONErrorDocument(t *testing.T) {
 	h := newHarness(t)
-	res := h.run("start", "nope", "--json").expect(t, 1)
-	doc := decodeJSON[map[string]string](t, res.stdout)
-	if !strings.Contains(doc["error"], "Unknown service 'nope'") {
+	h.run("start", "nope", "--json").jsonError(t, "Unknown service 'nope'")
+	// Usage error in --json mode: single {"error": ...} on stdout, no --help hint on stderr.
+	h.run("start", "--json").jsonError(t, "accepts 1 arg(s)")
+}
+
+func TestHandleErrorCancelledJSON(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	viper.Set("json", true)
+	var code int
+	stdout, stderr := captureOutput(t, func() {
+		code = handleError(nil, errCancelled, true)
+	})
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	doc := decodeJSON[map[string]any](t, stdout)
+	if doc["ok"] != false || doc["message"] != "cancelled" {
 		t.Errorf("doc = %v", doc)
 	}
 }
@@ -245,7 +276,7 @@ func TestUpRecreateVolumes(t *testing.T) {
 	if downIdx < 0 || upIdx < 0 || upIdx <= downIdx {
 		t.Errorf("expected up --force-recreate after down --volumes (downIdx=%d, upIdx=%d): %v", downIdx, upIdx, h.fake.Commands())
 	}
-	h.run("up", "postgres", "--recreate", "--volumes", "--json").expect(t, 1).contains(t, "--json requires -y")
+	h.run("up", "postgres", "--recreate", "--volumes", "--json").jsonError(t, "--json requires -y")
 }
 
 func TestUpPortConflict(t *testing.T) {
@@ -484,7 +515,7 @@ func TestRm(t *testing.T) {
 	if _, err := os.Stat(h.svcFile("postgres", "compose.yaml")); err != nil {
 		t.Error("rm must keep the service folder")
 	}
-	h.run("rm", "postgres", "--json").expect(t, 1).contains(t, "--json requires -y")
+	h.run("rm", "postgres", "--json").jsonError(t, "--json requires -y")
 }
 
 func TestRmOrphan(t *testing.T) {

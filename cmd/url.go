@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -63,7 +62,7 @@ func runURL(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if configured {
-		_, _ = fmt.Fprintf(os.Stderr, "note: service '%s' is %s, showing configured ports\n", name, st.State)
+		warnf("service '%s' is %s, showing configured ports", name, st.State)
 	}
 	password, _ := cmd.Flags().GetString("password")
 	u, err := compose.Render(ep.URL, compose.RenderContext{Project: p, Member: ep.Member, Password: password, Bindings: bindings})
