@@ -153,6 +153,48 @@ func TestFileSetArgv(t *testing.T) {
 	}
 }
 
+func TestMembersMergesOverride(t *testing.T) {
+	e := newEnv(t)
+	write(t, filepath.Join(e.svcDir("stack"), "compose.override.yaml"), "services:\n  web:\n    environment: {A: 1}\n  worker:\n    image: worker:1\n")
+	members, err := compose.Members(e.service("stack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"api", "db", "web", "worker"}
+	if !slices.Equal(members, want) {
+		t.Errorf("Members = %v, want %v", members, want)
+	}
+}
+
+func TestProjectLookupPrecedence(t *testing.T) {
+	e := newEnv(t)
+	// Without environ or override.env, Lookup falls back to .env.
+	p := e.prepare("stack", nil)
+	if v, ok := p.Lookup("DB_PASSWORD"); !ok || v != "fromdotenv" {
+		t.Errorf("Lookup(.env) = %q %v, want fromdotenv true", v, ok)
+	}
+	if _, ok := p.Lookup("MISSING"); ok {
+		t.Error("Lookup(MISSING) ok")
+	}
+
+	// Inherited environ beats .env.
+	e.engine.Environ = func() []string { return []string{"DB_PASSWORD=fromenviron", "SHELL_ONLY=yes"} }
+	p = e.prepare("stack", nil)
+	if v, ok := p.Lookup("DB_PASSWORD"); !ok || v != "fromenviron" {
+		t.Errorf("Lookup(environ over .env) = %q %v, want fromenviron true", v, ok)
+	}
+	if v, ok := p.Lookup("SHELL_ONLY"); !ok || v != "yes" {
+		t.Errorf("Lookup(SHELL_ONLY) = %q %v, want yes true", v, ok)
+	}
+
+	// override.env (p.Vars) beats inherited environ.
+	write(t, filepath.Join(e.svcDir("stack"), config.OverrideEnvName), "DB_PASSWORD=fromoverride\n")
+	p = e.prepare("stack", nil)
+	if v, ok := p.Lookup("DB_PASSWORD"); !ok || v != "fromoverride" {
+		t.Errorf("Lookup(override.env over environ) = %q %v, want fromoverride true", v, ok)
+	}
+}
+
 func TestEnvironmentPriority(t *testing.T) {
 	e := newEnv(t)
 	e.engine.Environ = func() []string {

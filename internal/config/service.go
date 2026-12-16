@@ -115,12 +115,12 @@ func findFile(dir string, names []string) string {
 // are followed. A missing services/ directory means no services.
 func Discover(configDir string) ([]Service, []Warning, error) {
 	root := ServicesDir(configDir)
-	entries, err := os.ReadDir(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
+	entries, err := readServicesDir(root)
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(entries) == 0 {
+		return nil, nil, nil
 	}
 
 	var services []Service
@@ -201,4 +201,20 @@ func loadService(name, dir string) (Service, bool) {
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// readServicesDir reads root, returning nil, nil only when root does not exist.
+// On Windows os.ReadDir on a regular file wraps os.ErrNotExist, so we verify
+// with os.Stat before treating the error as a missing directory.
+func readServicesDir(root string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(root)
+	if err == nil {
+		return entries, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		if _, statErr := os.Stat(root); errors.Is(statErr, os.ErrNotExist) {
+			return nil, nil
+		}
+	}
+	return nil, err
 }

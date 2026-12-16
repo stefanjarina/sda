@@ -191,6 +191,24 @@ func TestParsePorts(t *testing.T) {
 	if got := compose.ParsePorts(""); got != nil {
 		t.Errorf("empty = %v", got)
 	}
+
+	// IPv6 explicit host IP, IPv6-only wildcard, TCP+UDP on the same port,
+	// default protocol when omitted, and malformed/inverted entries skipped.
+	edge := compose.ParsePorts(
+		"[::1]:5432->5432/tcp, [::]:8080->80/tcp, " +
+			"0.0.0.0:53->53/tcp, [::]:53->53/tcp, 0.0.0.0:53->53/udp, [::]:53->53/udp, " +
+			"0.0.0.0:9090->9090, nocolon->80/tcp, 0.0.0.0:8002-8000->80-82/tcp",
+	)
+	wantEdge := []compose.PortMapping{
+		{HostIP: "::1", Host: 5432, Container: 5432, Protocol: "tcp"},
+		{HostIP: "", Host: 8080, Container: 80, Protocol: "tcp"},
+		{HostIP: "", Host: 53, Container: 53, Protocol: "tcp"},
+		{HostIP: "", Host: 53, Container: 53, Protocol: "udp"},
+		{HostIP: "", Host: 9090, Container: 9090, Protocol: "tcp"},
+	}
+	if !reflect.DeepEqual(edge, wantEdge) {
+		t.Errorf("ParsePorts edge = %+v, want %+v", edge, wantEdge)
+	}
 }
 
 func TestVolumes(t *testing.T) {

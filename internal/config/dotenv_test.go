@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ HASH=abc#def
 export EXPORTED=1
 EMPTY=
 SINGLE_LIT='a $b \n # c' # trailing
-DOUBLE="line1\nline2 \"q\" \$x \\ \q"
+DOUBLE="line1\nline2\t\"q\" \$x \\ \q"
 MULTI="first
 second"
 DUP=1
@@ -38,7 +39,7 @@ DUP=2
 		"EXPORTED":   "1",
 		"EMPTY":      "",
 		"SINGLE_LIT": `a $b \n # c`,
-		"DOUBLE":     "line1\nline2 \"q\" $x \\ \\q",
+		"DOUBLE":     "line1\nline2\t\"q\" $x \\ \\q",
 		"MULTI":      "first\nsecond",
 		"DUP":        "2",
 	}
@@ -68,6 +69,8 @@ func TestParseEnvErrors(t *testing.T) {
 		"NOEQUALS\n",
 		"1BAD=x\n",
 		"A=\"unterminated\n",
+		"A=\"trailing\\",
+		"A=\"escaped\\\"",
 		"A='unterminated\nB=1\n",
 		"A='x' trailing\n",
 	} {
@@ -81,6 +84,7 @@ func TestEnvRoundTripPreservesEverything(t *testing.T) {
 	docs := []string{
 		"# Header\n\nA=1\n  # indented\nexport B = 'two' # keep\nC=\"x\ny\"\nUNKNOWN_KEY=whatever\n",
 		"A=1\r\n# crlf comment\r\nB=2\r\n",
+		"A=\"first\r\nsecond\"\r\nB=2\r\n",
 		"",
 	}
 	for _, doc := range docs {
@@ -212,12 +216,24 @@ func TestFormatEnvValueRoundTrips(t *testing.T) {
 	if got := FormatEnvValue("$x"); !strings.HasPrefix(got, "'") {
 		t.Errorf("FormatEnvValue($x) = %s, want quoted", got)
 	}
+	if got, want := FormatEnvValue("a'b $c"), `"a'b \$c"`; got != want {
+		t.Errorf("FormatEnvValue(a'b $c) = %s, want %s", got, want)
+	}
 }
 
 func TestUpdateEnvFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "services", "postgres", OverrideEnvName)
 
 	must(t, UpdateEnvFile(path, map[string]string{"SDA_PORT_5432": "5433", "SDA_PASSWORD": "x"}))
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0600 {
+			t.Errorf("mode = %o, want 0600", got)
+		}
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -239,6 +255,32 @@ func TestUpdateEnvFile(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	if len(entries) != 1 {
 		t.Errorf("temp files left behind: %v", entries)
+	}
+}
+
+func TestUpdateEnvFileDoesNotOverwriteOnError(t *testing.T) {
+	dir := t.TempDir()
+
+	// Invalid key fails before writing, leaving existing content intact.
+	validPath := filepath.Join(dir, "valid.env")
+	origValid := "A=1\n"
+	must(t, os.WriteFile(validPath, []byte(origValid), 0600))
+	if err := UpdateEnvFile(validPath, map[string]string{"A": "2", "BAD KEY": "x"}); err == nil {
+		t.Fatal("UpdateEnvFile succeeded with an invalid key")
+	}
+	if got, err := os.ReadFile(validPath); err != nil || string(got) != origValid {
+		t.Errorf("valid.env after invalid-key error = %q, %v; want %q", got, err, origValid)
+	}
+
+	// Parse error on existing file leaves it untouched.
+	badPath := filepath.Join(dir, "bad.env")
+	origBad := "NOT_A_VALID_LINE\n"
+	must(t, os.WriteFile(badPath, []byte(origBad), 0600))
+	if err := UpdateEnvFile(badPath, map[string]string{"A": "1"}); err == nil {
+		t.Fatal("UpdateEnvFile succeeded on unparseable file")
+	}
+	if got, err := os.ReadFile(badPath); err != nil || string(got) != origBad {
+		t.Errorf("bad.env after parse error = %q, %v; want %q", got, err, origBad)
 	}
 }
 

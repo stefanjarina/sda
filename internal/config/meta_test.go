@@ -155,6 +155,15 @@ func TestMetaResolve(t *testing.T) {
 			t.Errorf("Entry = %v", m.Entry)
 		}
 	})
+	t.Run("primary already in entry not duplicated", func(t *testing.T) {
+		m := Meta{Primary: "kong", Entry: []string{"studio", "kong"}}
+		if err := m.Resolve([]string{"kong", "studio", "db"}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(m.Entry, []string{"studio", "kong"}) {
+			t.Errorf("Entry = %v, want [studio kong]", m.Entry)
+		}
+	})
 
 	tests := []struct {
 		name    string
@@ -163,6 +172,8 @@ func TestMetaResolve(t *testing.T) {
 		want    []string
 	}{
 		{"no members", Meta{}, nil, []string{"defines no services"}},
+		{"empty members slice", Meta{}, []string{}, []string{"defines no services"}},
+		{"primary set with empty members", Meta{Primary: "a"}, []string{}, []string{"primary: 'a'"}},
 		{"multi member without primary", Meta{}, []string{"a", "b"}, []string{"set primary"}},
 		{"unknown primary", Meta{Primary: "x"}, []string{"a"}, []string{"primary: 'x'"}},
 		{"unknown entry", Meta{Entry: []string{"x"}}, []string{"a"}, []string{"entry[0]: 'x'"}},
@@ -257,8 +268,19 @@ func assertErrContains(t *testing.T, err error, want []string) {
 
 func equalMeta(a, b Meta) bool {
 	return a.Name == b.Name && a.Description == b.Description && a.Category == b.Category &&
-		a.Primary == b.Primary && slices.Equal(a.Entry, b.Entry) &&
+		a.Primary == b.Primary && a.PortConflict == b.PortConflict &&
+		slices.Equal(a.Entry, b.Entry) &&
 		slices.Equal(a.Connect, b.Connect) && slices.Equal(a.Endpoints, b.Endpoints)
+}
+
+func TestMetaEndpointEmptyList(t *testing.T) {
+	var m Meta
+	if got := m.Endpoint(""); got != nil {
+		t.Errorf("Endpoint(\"\") on empty list = %+v, want nil", got)
+	}
+	if got := m.Endpoint("default"); got != nil {
+		t.Errorf("Endpoint(\"default\") on empty list = %+v, want nil", got)
+	}
 }
 
 func TestMetaPortConflictOr(t *testing.T) {

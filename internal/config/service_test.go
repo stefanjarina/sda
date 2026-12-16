@@ -113,6 +113,35 @@ func TestDiscoverWithoutServicesDir(t *testing.T) {
 	}
 }
 
+func TestDiscoverErrorsAndIgnoresComposeDir(t *testing.T) {
+	// Non-ErrNotExist error when services/ is a regular file.
+	fileDir := t.TempDir()
+	writeFiles(t, fileDir, map[string]string{ServicesDirName: "not a directory\n"})
+	if _, _, err := Discover(fileDir); err == nil {
+		t.Error("Discover succeeded although services/ is a regular file")
+	}
+
+	// A directory named compose.yaml is ignored: alone it warns WarnNoComposeFile,
+	// and next to a regular compose.yml it falls through to compose.yml.
+	dir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(ServiceDir(dir, "onlydir"), "compose.yaml"), 0755))
+	must(t, os.MkdirAll(filepath.Join(ServiceDir(dir, "fallback"), "compose.yaml"), 0755))
+	writeFiles(t, dir, map[string]string{
+		"services/fallback/compose.yml": "services: {app: {}}\n",
+	})
+
+	services, warnings, err := Discover(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(services) != 1 || services[0].Name != "fallback" || filepath.Base(services[0].ComposeFile) != "compose.yml" {
+		t.Errorf("services = %+v, want fallback with compose.yml", services)
+	}
+	if len(warnings) != 1 || warnings[0].Name != "onlydir" || warnings[0].Kind != WarnNoComposeFile {
+		t.Errorf("warnings = %+v, want WarnNoComposeFile for onlydir", warnings)
+	}
+}
+
 func TestDiscoverFollowsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(t.TempDir(), "elsewhere")

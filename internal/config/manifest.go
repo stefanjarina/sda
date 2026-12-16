@@ -258,8 +258,8 @@ func (s *Store) States() (map[string]State, error) {
 	for n := range s.Manifest.Services {
 		names[n] = true
 	}
-	entries, err := os.ReadDir(ServicesDir(s.Dir))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	entries, err := readServicesDir(ServicesDir(s.Dir))
+	if err != nil {
 		return nil, err
 	}
 	for _, e := range entries {

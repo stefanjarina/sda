@@ -118,6 +118,76 @@ func TestPublishedPortsVariableRangeNotRemappable(t *testing.T) {
 	}
 }
 
+func TestModelPortNumericPublishedAndNull(t *testing.T) {
+	m, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		{"target": 80, "published": 8080, "protocol": "tcp"},
+		{"target": 443, "published": null, "protocol": "tcp"}
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := m.Services["app"].Ports
+	want := []compose.ModelPort{
+		{Target: "80", Published: "8080", Protocol: "tcp"},
+		{Target: "443", Published: "", Protocol: "tcp"},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("ports = %+v, want %+v", got, want)
+	}
+	published := compose.PublishedPorts(m, nil)
+	wantPub := compose.PublishedPort{Member: "app", Container: 80, Host: 8080, Protocol: "tcp"}
+	if len(published) != 1 || published[0] != wantPub {
+		t.Errorf("PublishedPorts = %+v, want [%+v]", published, wantPub)
+	}
+}
+
+func TestPublishedPortsDuplicateContainerPortFIFO(t *testing.T) {
+	raw, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		"127.0.0.1:${PORT_A:-8080}:8080",
+		"127.0.0.2:${PORT_B:-8081}:8080"
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		{"target": 8080, "published": "8080", "host_ip": "127.0.0.1", "protocol": "tcp"},
+		{"target": 8080, "published": "8081", "host_ip": "127.0.0.2", "protocol": "tcp"}
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := compose.PublishedPorts(resolved, raw)
+	want := []compose.PublishedPort{
+		{Member: "app", Container: 8080, Host: 8080, HostIP: "127.0.0.1", Protocol: "tcp", Var: "PORT_A"},
+		{Member: "app", Container: 8080, Host: 8081, HostIP: "127.0.0.2", Protocol: "tcp", Var: "PORT_B"},
+	}
+	if len(ports) != len(want) || ports[0] != want[0] || ports[1] != want[1] {
+		t.Errorf("ports = %+v, want %+v", ports, want)
+	}
+}
+
+func TestPublishedPortsInvertedRangesSkipped(t *testing.T) {
+	raw, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		"8002-8000:8002-8000",
+		"${OK_PORT:-9000}:9000"
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := compose.ParseModel([]byte(`{"services":{"app":{"ports":[
+		{"target": 8000, "published": "8002-8000", "protocol": "tcp"},
+		{"target": 9000, "published": "9000", "protocol": "tcp"}
+	]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := compose.PublishedPorts(resolved, raw)
+	want := compose.PublishedPort{Member: "app", Container: 9000, Host: 9000, Protocol: "tcp", Var: "OK_PORT"}
+	if len(ports) != 1 || ports[0] != want {
+		t.Errorf("ports = %+v, want [%+v]", ports, want)
+	}
+}
+
 func TestParseShortPort(t *testing.T) {
 	tests := []struct {
 		in   string
