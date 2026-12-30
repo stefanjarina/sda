@@ -1,9 +1,11 @@
 package utils
 
 import (
+	"bufio"
 	"fmt"
-
-	"github.com/erikgeiser/promptkit/confirmation"
+	"io"
+	"os"
+	"strings"
 )
 
 func requireYesInJSONMode() error {
@@ -13,20 +15,31 @@ func requireYesInJSONMode() error {
 	return nil
 }
 
-// Confirm asks question interactively. In JSON mode it refuses to prompt and
-// returns an error, so scripted callers must pass -y. A prompt that cannot be
-// shown (no terminal, interrupted) counts as "no".
+// Confirm prints question and reads a yes/no answer from stdin. In JSON mode
+// it refuses to prompt and returns an error, so scripted callers must pass -y.
 func Confirm(question string) (bool, error) {
 	if err := requireYesInJSONMode(); err != nil {
 		return false, err
 	}
+	return askYesNo(os.Stdin, os.Stdout, question), nil
+}
 
-	input := confirmation.New(question, confirmation.Yes)
+// askYesNo reads one line: Enter, "y" and "yes" mean yes, anything else no.
+// Input that ends without an answer (no terminal, interrupted) is also a "no".
+func askYesNo(in io.Reader, out io.Writer, question string) bool {
+	_, _ = fmt.Fprint(out, question)
 
-	answer, err := input.RunPrompt()
+	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil {
-		return false, nil
+		_, _ = fmt.Fprintln(out) // no Enter was echoed; end the prompt line
+		if line == "" {
+			return false
+		}
 	}
 
-	return answer, nil
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "", "y", "yes":
+		return true
+	}
+	return false
 }
