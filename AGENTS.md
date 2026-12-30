@@ -33,7 +33,6 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
   Viper is only used for the `--json` flag binding (`utils.JSONMode`), not for config files.
 * **Container Runtime:** `docker` CLI + `docker compose` plugin, invoked via `os/exec` (no Docker SDK)
 * **Task Runner:** [Task](https://taskfile.dev/)
-* **Interactive Prompts:** [Promptkit](https://github.com/erikgeiser/promptkit)
 
 ## Architecture
 
@@ -134,7 +133,7 @@ Behaviour, messages and JSON shapes are pinned by the tests (`cmd/*_test.go`, go
 ### Utilities (`internal/utils/`)
 
 * `output.go` - Message, Result, Error, JSON output; `JSONMode`
-* `prompts.go` - confirmation prompts (refused in JSON mode)
+* `prompts.go` - plain `(Y/n)` confirmation prompts read from stdin (refused in JSON mode)
 * `commands.go` - `OpenURL` (browser launch)
 * `customFlags.go` - `Enum` flag type
 
@@ -347,7 +346,6 @@ st, err := e.StackOf(p.Name)
 
 * `github.com/spf13/cobra` - CLI framework (`cobra/doc` for docs generation)
 * `github.com/spf13/viper` - `--json` flag binding only
-* `github.com/erikgeiser/promptkit` - interactive prompts
 * `go.yaml.in/yaml/v3`, `github.com/go-viper/mapstructure/v2` - config decoding, compose member
   discovery, catalog convention tests
 * `github.com/mattn/go-isatty`, `github.com/mattn/go-runewidth` - color detection, table widths
